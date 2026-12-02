@@ -26,6 +26,12 @@ Alle Daten liegen in `data/db.json` (sichern = Datei kopieren).
 | Tempelwache | Strafregister, Regelwerk der Jedi, Personenregister, Wachen-Register, Fortbildungen |
 | Verwaltung | Personal (Konten + Protokoll), Einstellungen |
 
+## Wachen-Register und Fortbildungen
+
+- Das Wachen-Register füllt sich automatisch aus dem Personal: Jedes Konto der Stufen 1–5 bekommt einen Eintrag. Name und Rang folgen dem Konto (Stufe ändern = Rang ändert sich), Sperren setzt den Status auf „Suspendiert“, Konto löschen auf „Außer Dienst“ (der Eintrag und die Fortbildungshistorie bleiben). Owner und Mace Windu stehen nicht im Register.
+- Zusätzlich können Wachen ohne Konto von Hand eingetragen werden.
+- Fortbildungen lassen sich im Wachen-Eintrag („+ Fortbildung hinzufügen“) oder in der Fortbildung („+ Wache hinzufügen“) zuordnen und mit Datum als erledigt markieren. Die Tabellen zeigen „x/y erledigt“. Zuordnen und Abhaken dürfen ab Stufe 3.
+
 ## Rechtestufen
 
 | Stufe | Darf |

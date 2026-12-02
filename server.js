@@ -101,6 +101,36 @@ function save() {
   fs.renameSync(tmp, DB_FILE);
 }
 
+/* Wachen-Register wird automatisch aus dem Personal gepflegt:
+   jedes Konto der Stufen 1–5 hat genau einen verknüpften Wachen-Eintrag. */
+const RANG_BY_LEVEL = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Tempelwachen Leitung' };
+
+function syncWache(u) {
+  if (!u || u.level < 1 || u.level > 5) return null;
+  let w = db.wachen.find((x) => x.userId === u.id);
+  if (!w) {
+    w = {
+      id: crypto.randomUUID(), userId: u.id, name: u.displayName, rang: RANG_BY_LEVEL[u.level], abzeichen: '',
+      status: 'Im Dienst', einheit: '', eintritt: String(u.created || new Date().toISOString()).slice(0, 10), notizen: '',
+      created: new Date().toISOString(), createdBy: 'Automatisch (Personal)',
+    };
+    db.wachen.push(w);
+  }
+  w.name = u.displayName;
+  w.rang = RANG_BY_LEVEL[u.level];
+  if (!u.active && w.status !== 'Suspendiert') { w.status = 'Suspendiert'; w.autoSuspended = true; }
+  else if (u.active && w.autoSuspended) { w.status = 'Im Dienst'; delete w.autoSuspended; }
+  return w;
+}
+function unlinkWache(u) {
+  const w = db.wachen.find((x) => x.userId === u.id);
+  if (!w) return;
+  w.userId = '';
+  w.status = 'Außer Dienst';
+  delete w.autoSuspended;
+}
+const linkedAccount = (w) => (w.userId ? db.users.find((u) => u.id === w.userId) : null);
+
 // Stellt sicher, dass es genau das unantastbare Mace-Windu-Konto gibt.
 function ensureMace() {
   if (db.users.some((u) => u.level === MACE_LEVEL)) return false;
@@ -130,7 +160,8 @@ function init() {
       changed = true;
     }
     if (ensureMace()) changed = true;
-    if (changed) save();
+    for (const u of db.users) syncWache(u); // bestehendes Personal ins Wachen-Register übernehmen
+    save();
     return;
   }
   db = {
@@ -325,6 +356,7 @@ async function handleApi(req, res, url) {
     const name = String(b.displayName || '').trim().slice(0, 60);
     if (name.length < 2) return send(res, 400, { error: 'Anzeigename zu kurz' });
     user.displayName = name;
+    syncWache(user);
     save();
     return send(res, 200, mePayload(user));
   }
@@ -366,7 +398,8 @@ async function handleApi(req, res, url) {
       const displayName = String(b.displayName || '').trim().slice(0, 60) || username;
       const nu = makeUser(username, displayName, level, String(b.password));
       db.users.push(nu);
-      logAct(user, `Konto angelegt: ${username} (${LEVELS[level]})`);
+      syncWache(nu);
+      logAct(user, `Konto angelegt: ${username} (${LEVELS[level]}), Wachen-Register aktualisiert`);
       save();
       return send(res, 201, publicUser(nu));
     }
@@ -399,6 +432,7 @@ async function handleApi(req, res, url) {
         target.salt = crypto.randomBytes(16).toString('hex');
         target.hash = hashPassword(String(b.password), target.salt);
       }
+      syncWache(target);
       logAct(user, `Konto geändert: ${target.username}`);
       save();
       return send(res, 200, publicUser(target));
@@ -408,6 +442,7 @@ async function handleApi(req, res, url) {
       if (target.level === OWNER_LEVEL) return send(res, 400, { error: 'Das Owner-Konto kann nicht gelöscht werden' });
       if (isSelf) return send(res, 400, { error: 'Das eigene Konto kann nicht gelöscht werden' });
       if (!mayTouch) return send(res, 403, { error: 'Keine Berechtigung für dieses Konto' });
+      unlinkWache(target);
       db.users = db.users.filter((x) => x.id !== target.id);
       for (const [t, s] of sessions) if (s.userId === target.id) sessions.delete(t);
       logAct(user, `Konto gelöscht: ${target.username}`);
@@ -451,11 +486,50 @@ async function handleApi(req, res, url) {
     const rec = db[col].find((x) => x.id === id);
     if (!rec) return send(res, 404, { error: 'Eintrag nicht gefunden' });
 
+    // Fortbildung: Wachen zuordnen / als erledigt markieren / zurücksetzen / entfernen
+    if (col === 'fortbildungen' && seg[2] === 'teilnehmer' && method === 'POST') {
+      if (user.level < def.perm.update) return send(res, 403, { error: 'Keine Berechtigung' });
+      const b = await readBody(req);
+      const w = db.wachen.find((x) => x.id === b.wacheId);
+      if (!w) return send(res, 404, { error: 'Wache nicht gefunden' });
+      rec.teilnehmer = rec.teilnehmer || [];
+      rec.abschluesse = rec.abschluesse || {};
+      const a = b.action;
+      if (a === 'add') {
+        if (!rec.teilnehmer.includes(w.id)) rec.teilnehmer.push(w.id);
+      } else if (a === 'remove') {
+        rec.teilnehmer = rec.teilnehmer.filter((x) => x !== w.id);
+        delete rec.abschluesse[w.id];
+      } else if (a === 'erledigt') {
+        if (!rec.teilnehmer.includes(w.id)) rec.teilnehmer.push(w.id);
+        const datum = /^\d{4}-\d{2}-\d{2}$/.test(b.datum || '') ? b.datum : new Date().toISOString().slice(0, 10);
+        rec.abschluesse[w.id] = { datum, von: user.displayName };
+      } else if (a === 'zurueck') {
+        delete rec.abschluesse[w.id];
+      } else {
+        return send(res, 400, { error: 'Unbekannte Aktion' });
+      }
+      rec.updated = new Date().toISOString();
+      rec.updatedBy = user.displayName;
+      logAct(user, `Fortbildung „${rec.titel}“: ${w.name} – ${{ add: 'zugeordnet', remove: 'entfernt', erledigt: 'als erledigt markiert', zurueck: 'Erledigt zurückgesetzt' }[a]}`);
+      save();
+      return send(res, 200, rec);
+    }
+
     if (method === 'PUT') {
       if (user.level < def.perm.update) return send(res, 403, { error: 'Keine Berechtigung' });
       const r = validate(col, { ...rec, ...(await readBody(req)) });
       if (r.error) return send(res, 400, { error: r.error });
       Object.assign(rec, r.value);
+      if (col === 'wachen') {
+        // Name und Rang verknüpfter Wachen folgen dem Konto im Personal
+        const acc = linkedAccount(rec);
+        if (acc) { rec.name = acc.displayName; rec.rang = RANG_BY_LEVEL[acc.level] || rec.rang; }
+      }
+      if (col === 'fortbildungen') {
+        rec.abschluesse = rec.abschluesse || {};
+        for (const k of Object.keys(rec.abschluesse)) if (!rec.teilnehmer.includes(k)) delete rec.abschluesse[k];
+      }
       if (col === 'akten') {
         const p = db.personen.find((x) => x.id === rec.personId);
         if (p) rec.personName = p.name; else rec.personId = '';
@@ -470,6 +544,13 @@ async function handleApi(req, res, url) {
 
     if (method === 'DELETE') {
       if (user.level < def.perm.del) return send(res, 403, { error: 'Keine Berechtigung' });
+      if (col === 'wachen') {
+        if (linkedAccount(rec)) return send(res, 400, { error: 'Dieser Eintrag gehört zu einem Konto. Bitte das Konto im Personal ändern oder löschen.' });
+        for (const f of db.fortbildungen) {
+          f.teilnehmer = (f.teilnehmer || []).filter((x) => x !== rec.id);
+          if (f.abschluesse) delete f.abschluesse[rec.id];
+        }
+      }
       db[col] = db[col].filter((x) => x.id !== id);
       logAct(user, `${col}: gelöscht – ${rec.aktenzeichen || rec.titel || rec.name || rec.nummer}`);
       save();

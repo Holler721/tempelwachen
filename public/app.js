@@ -104,6 +104,7 @@ function formModal({ title, fields, values = {}, submitLabel = 'Speichern', onSu
       input.value = val;
     }
     if (f.required && f.type !== 'checks') input.required = true;
+    if (f.disabled) input.disabled = true;
     inputs[f.name] = { input, f };
     grid.append(h('label', { class: 'f' + (f.full ? ' full' : '') }, h('span', null, f.label + (f.required ? ' *' : '')), input,
       f.datalist ? h('datalist', { id: 'dl-' + f.name }, f.datalist.map((o) => h('option', { value: o }))) : null));
@@ -364,22 +365,68 @@ VIEWS.personen = () => {
 };
 
 /* ---------- Wachen-Register ---------- */
-function wachenFields() {
+function wachenFields(w) {
   const E = state.me.enums;
+  const linked = !!(w && w.userId);
   return [
-    { name: 'name', label: 'Name', required: true, full: true }, { name: 'rang', label: 'Rang', type: 'select', options: E.wachenRang },
+    { name: 'name', label: linked ? 'Name (automatisch aus Personal)' : 'Name', required: true, full: true, disabled: linked },
+    { name: 'rang', label: linked ? 'Rang (automatisch aus Personal)' : 'Rang', type: 'select', options: E.wachenRang, disabled: linked },
     { name: 'abzeichen', label: 'Abzeichen-Nr.' }, { name: 'status', label: 'Status', type: 'select', options: E.wachenStatus },
     { name: 'einheit', label: 'Einheit / Posten' }, { name: 'eintritt', label: 'Eintrittsdatum', type: 'date' },
     { name: 'notizen', label: 'Notizen', type: 'textarea', full: true },
   ];
 }
+/* Fortbildungs-Zuordnung (gemeinsam für Wachen- und Fortbildungs-Ansicht) */
+const isDone = (f, wid) => !!(f.abschluesse && f.abschluesse[wid]);
+function trainStats(wid) {
+  const mine = state.data.fortbildungen.filter((f) => (f.teilnehmer || []).includes(wid));
+  return { total: mine.length, done: mine.filter((f) => isDone(f, wid)).length };
+}
+async function ftAction(fid, wid, action, datum, reopen) {
+  try {
+    await api('POST', `/api/fortbildungen/${fid}/teilnehmer`, { wacheId: wid, action, datum });
+    await loadAll(); renderView(); reopen();
+  } catch (e) { fail(e); }
+}
+function markDone(fid, wid, reopen) {
+  formModal({ title: 'Als erledigt markieren', submitLabel: 'Erledigt',
+    fields: [{ name: 'datum', label: 'Erledigt am', type: 'date', default: today(), required: true, full: true }],
+    onSubmit: async (v) => {
+      await api('POST', `/api/fortbildungen/${fid}/teilnehmer`, { wacheId: wid, action: 'erledigt', datum: v.datum });
+      await loadAll(); renderView(); setTimeout(reopen, 0); // das Formular schließt sich danach selbst
+    } });
+}
+const doneBadge = (f, wid) => (isDone(f, wid) ? h('span', { class: 'badge b-erledigt' }, 'Erledigt am ' + fmtDate(f.abschluesse[wid].datum)) : h('span', { class: 'badge b-offen' }, 'Offen'));
+function addPicker(label, options, onAdd) {
+  const sel = h('select', null, options.map((o) => h('option', { value: o.v }, o.l)));
+  return h('div', { class: 'inline-add' }, sel, h('button', { class: 'btn sm', onclick: () => sel.value && onAdd(sel.value) }, label));
+}
+
 function openWache(w) {
-  const trainings = state.data.fortbildungen.filter((f) => (f.teilnehmer || []).includes(w.id));
+  const reopen = () => { const f = state.data.wachen.find((x) => x.id === w.id); if (f) openWache(f); else closeModal(); };
+  const canEdit = can('fortbildungen', 'update');
+  const mine = state.data.fortbildungen.filter((f) => (f.teilnehmer || []).includes(w.id)).sort((a, b) => (b.datum || '').localeCompare(a.datum || ''));
+  const st = trainStats(w.id);
+  const avail = state.data.fortbildungen.filter((f) => !(f.teilnehmer || []).includes(w.id) && f.status !== 'Abgesagt');
+
+  const trainings = h('div', null,
+    h('h3', { class: 'sub' }, `Fortbildungen (${st.done} von ${st.total} erledigt)`),
+    mine.length ? table([
+      { label: 'Fortbildung', get: (f) => f.titel }, { label: 'Datum', get: (f) => fmtDate(f.datum) }, { label: 'Stand', get: (f) => doneBadge(f, w.id) },
+      canEdit ? { label: '', get: (f) => h('div', { class: 'actions' },
+        isDone(f, w.id) ? h('button', { class: 'btn ghost sm', onclick: () => ftAction(f.id, w.id, 'zurueck', null, reopen) }, 'Zurücksetzen')
+          : h('button', { class: 'btn sm', onclick: () => markDone(f.id, w.id, reopen) }, 'Erledigt'),
+        h('button', { class: 'btn danger sm', onclick: () => ftAction(f.id, w.id, 'remove', null, reopen), title: 'Fortbildung von dieser Wache entfernen' }, '×')) } : null,
+    ].filter(Boolean), mine) : h('div', { class: 'muted' }, 'Dieser Wache sind noch keine Fortbildungen zugeordnet.'),
+    canEdit && avail.length ? addPicker('+ Fortbildung hinzufügen', [{ v: '', l: '— Fortbildung wählen —' }, ...avail.map((f) => ({ v: f.id, l: `${f.titel} (${fmtDate(f.datum)})` }))],
+      (fid) => ftAction(fid, w.id, 'add', null, reopen)) : null);
+
   openModal(w.name, h('div', null,
     detail([['Rang', w.rang], ['Abzeichen', w.abzeichen], ['Status', badge(w.status)], ['Einheit', w.einheit], ['Eintritt', fmtDate(w.eintritt)], ['Notizen', w.notizen],
-      ['Fortbildungen', trainings.length ? trainings.map((t) => `${t.titel} (${t.status})`).join('\n') : '']]), metaLine(w)),
-  [delBtn('wachen', w, w.name, 'wachen'),
-    editBtn('wachen', () => formModal({ title: 'Wache bearbeiten', fields: wachenFields(), values: w,
+      w.userId ? ['Konto', 'Verknüpft mit dem Personal. Name und Rang werden automatisch übernommen.'] : null]),
+    trainings, h('div', { style: 'margin-top:14px' }, metaLine(w))),
+  [w.userId ? null : delBtn('wachen', w, w.name, 'wachen'),
+    editBtn('wachen', () => formModal({ title: 'Wache bearbeiten', fields: wachenFields(w), values: w,
       onSubmit: async (v) => { await api('PUT', '/api/wachen/' + w.id, v); toast('Wache gespeichert'); await reload('wachen'); } }))]);
 }
 VIEWS.wachen = () => {
@@ -389,6 +436,7 @@ VIEWS.wachen = () => {
     holder.replaceChildren(table([
       { label: 'Abzeichen', cls: 'mono', get: (w) => w.abzeichen || '–' }, { label: 'Name', get: (w) => w.name }, { label: 'Rang', get: (w) => w.rang },
       { label: 'Einheit', get: (w) => w.einheit }, { label: 'Status', get: (w) => badge(w.status) }, { label: 'Eintritt', get: (w) => fmtDate(w.eintritt) },
+      { label: 'Fortbildungen', get: (w) => { const s = trainStats(w.id); return s.total ? `${s.done}/${s.total} erledigt` : '–'; } },
     ], rows, openWache, 'Keine Wachen gefunden.'));
   };
   const el = h('div', null,
@@ -412,9 +460,24 @@ function fortFields() {
   ];
 }
 function openFort(f) {
-  const names = (f.teilnehmer || []).map(wachenName).filter(Boolean);
+  const reopen = () => { const x = state.data.fortbildungen.find((y) => y.id === f.id); if (x) openFort(x); else closeModal(); };
+  const canEdit = can('fortbildungen', 'update');
+  const members = (f.teilnehmer || []).map((id) => state.data.wachen.find((w) => w.id === id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const doneCount = members.filter((w) => isDone(f, w.id)).length;
+  const avail = state.data.wachen.filter((w) => !(f.teilnehmer || []).includes(w.id));
   openModal(f.titel, h('div', null,
-    detail([['Status', badge(f.status)], ['Datum', fmtDate(f.datum)], ['Ausbilder', f.ausbilder], ['Ort', f.ort], ['Inhalt', f.beschreibung], ['Teilnehmer', names.join(', ')]]), metaLine(f)),
+    detail([['Status', badge(f.status)], ['Datum', fmtDate(f.datum)], ['Ausbilder', f.ausbilder], ['Ort', f.ort], ['Inhalt', f.beschreibung]]),
+    h('h3', { class: 'sub' }, `Teilnehmer (${doneCount} von ${members.length} erledigt)`),
+    members.length ? table([
+      { label: 'Wache', get: (w) => w.name }, { label: 'Rang', get: (w) => w.rang }, { label: 'Stand', get: (w) => doneBadge(f, w.id) },
+      canEdit ? { label: '', get: (w) => h('div', { class: 'actions' },
+        isDone(f, w.id) ? h('button', { class: 'btn ghost sm', onclick: () => ftAction(f.id, w.id, 'zurueck', null, reopen) }, 'Zurücksetzen')
+          : h('button', { class: 'btn sm', onclick: () => markDone(f.id, w.id, reopen) }, 'Erledigt'),
+        h('button', { class: 'btn danger sm', onclick: () => ftAction(f.id, w.id, 'remove', null, reopen), title: 'Teilnehmer entfernen' }, '×')) } : null,
+    ].filter(Boolean), members) : h('div', { class: 'muted' }, 'Noch keine Teilnehmer zugeordnet.'),
+    canEdit && avail.length ? addPicker('+ Wache hinzufügen', [{ v: '', l: '— Wache wählen —' }, ...avail.map((w) => ({ v: w.id, l: `${w.name} (${w.rang})` }))],
+      (wid) => ftAction(f.id, wid, 'add', null, reopen)) : null,
+    h('div', { style: 'margin-top:14px' }, metaLine(f))),
   [delBtn('fortbildungen', f, f.titel, 'fortbildungen'),
     editBtn('fortbildungen', () => formModal({ title: 'Fortbildung bearbeiten', fields: fortFields(), values: f,
       onSubmit: async (v) => { await api('PUT', '/api/fortbildungen/' + f.id, v); toast('Fortbildung gespeichert'); await reload('fortbildungen'); } }))]);
@@ -425,7 +488,9 @@ VIEWS.fortbildungen = () => {
     const rows = state.data.fortbildungen.filter((f) => (!st || f.status === st) && matches(f, q, ['titel', 'ausbilder', 'ort'])).sort((a, b) => (b.datum || '').localeCompare(a.datum || ''));
     holder.replaceChildren(table([
       { label: 'Titel', get: (f) => f.titel }, { label: 'Datum', get: (f) => fmtDate(f.datum) }, { label: 'Ausbilder', get: (f) => f.ausbilder },
-      { label: 'Ort', get: (f) => f.ort }, { label: 'Teilnehmer', get: (f) => (f.teilnehmer || []).length }, { label: 'Status', get: (f) => badge(f.status) },
+      { label: 'Ort', get: (f) => f.ort },
+      { label: 'Erledigt', get: (f) => { const t = (f.teilnehmer || []).filter((id) => state.data.wachen.some((w) => w.id === id)); return t.length ? `${t.filter((id) => isDone(f, id)).length}/${t.length}` : '–'; } },
+      { label: 'Status', get: (f) => badge(f.status) },
     ], rows, openFort, 'Keine Fortbildungen gefunden.'));
   };
   const el = h('div', null,
