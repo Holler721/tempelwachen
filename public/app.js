@@ -34,15 +34,17 @@ const fmtTime = (d) => (d ? new Date(d).toLocaleString('de-DE') : '–');
 const today = () => new Date().toISOString().slice(0, 10);
 
 async function api(method, url, body) {
+  const sends = method === 'POST' || method === 'PUT'; // der Server verlangt bei POST/PUT immer JSON (auch Abmelden ohne Inhalt)
   const r = await fetch(url, {
     method, credentials: 'same-origin',
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined,
+    headers: body || sends ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : (sends ? '{}' : undefined),
   });
   let data = null;
   try { data = await r.json(); } catch { /* leer */ }
   if (!r.ok) {
     if (r.status === 401 && state.me) { state.me = null; render(); }
+    if (r.status === 403 && data && data.code === 'must_change' && state.me && !state.me.mustChange) { state.me.mustChange = true; render(); }
     throw new Error((data && data.error) || 'Fehler ' + r.status);
   }
   return data;
@@ -516,7 +518,8 @@ VIEWS.personal = () => {
       const users = await api('GET', '/api/users');
       holder.replaceChildren(table([
         { label: 'Benutzer', get: (u) => u.username, cls: 'mono' }, { label: 'Anzeigename', get: (u) => u.displayName }, { label: 'Rechtestufe', get: (u) => u.label },
-        { label: 'Status', get: (u) => badge(u.active ? 'Aktiv' : 'Gesperrt') }, { label: 'Letzter Login', get: (u) => fmtTime(u.lastLogin) },
+        { label: 'Art', get: (u) => badge(u.hub ? 'Hub' : 'Lokal') },
+        { label: 'Status', get: (u) => badge(!u.active ? 'Gesperrt' : u.hubBlocked ? 'Vom Hub gesperrt' : 'Aktiv') }, { label: 'Letzter Login', get: (u) => fmtTime(u.lastLogin) },
       ], users, (u) => openUser(u), 'Keine Konten.'));
       const log = await api('GET', '/api/log');
       logHolder.replaceChildren(log.length ? table([{ label: 'Zeit', get: (l) => fmtTime(l.time) }, { label: 'Wer', get: (l) => l.user }, { label: 'Aktion', get: (l) => l.text }], log.slice(0, 60))
@@ -531,17 +534,18 @@ VIEWS.personal = () => {
     formModal({
       title: 'Konto: ' + u.username, values: { displayName: u.displayName, level: String(u.level), active: u.active ? '1' : '0', password: '' },
       fields: [
-        { name: 'displayName', label: 'Anzeigename', full: true },
+        { name: 'displayName', label: u.hub ? 'Anzeigename (kommt vom Hub)' : 'Anzeigename', full: true, disabled: u.hub },
         { name: 'level', label: 'Rechtestufe', type: 'select', options: locked ? [{ v: String(u.level), l: state.me.levels[u.level] }] : levelOpts },
         { name: 'active', label: 'Zugang', type: 'select', options: [{ v: '1', l: 'Aktiv' }, { v: '0', l: 'Gesperrt' }] },
-        { name: 'password', label: 'Neues Passwort setzen (leer lassen = unverändert)', type: 'password', full: true },
+        ...(u.hub ? [] : [{ name: 'password', label: 'Neues Startpasswort setzen (leer lassen = unverändert)', type: 'password', full: true }]),
       ],
       onSubmit: async (v) => {
-        const body = { displayName: v.displayName, level: Number(v.level), active: v.active === '1' };
+        const body = { level: Number(v.level), active: v.active === '1' };
+        if (!u.hub) body.displayName = v.displayName;
         if (v.password) body.password = v.password;
         await api('PUT', '/api/users/' + u.id, body); toast('Konto gespeichert'); await load();
       },
-      extraButtons: locked ? [] : [h('button', { class: 'btn danger', type: 'button', onclick: () => { closeModal(); confirmBox(`Konto „${u.username}“ löschen?`, async () => {
+      extraButtons: locked || u.hub ? [] : [h('button', { class: 'btn danger', type: 'button', onclick: () => { closeModal(); confirmBox(`Konto „${u.username}“ löschen?`, async () => {
         try { await api('DELETE', '/api/users/' + u.id); toast('Konto gelöscht'); await load(); } catch (e) { fail(e); }
       }); } }, 'Löschen')],
     });
@@ -564,7 +568,7 @@ VIEWS.personal = () => {
 
   load();
   return h('div', null,
-    pageHead('Personal', 'Konten der Wache: wer Zugriff hat und was er darf', h('button', { class: 'btn', onclick: newUser }, '+ Neues Konto')),
+    pageHead('Personal', 'Konten der Wache: wer Zugriff hat und was er darf. Hub-Konten: Name und Passwort kommen vom Jedi Hub, die Stufe vergebt ihr hier (neue Hub-Konten starten als Anwärter).', h('button', { class: 'btn', onclick: newUser }, '+ Neues Konto')),
     legend, holder,
     h('div', { class: 'catname' }, 'Protokoll'), logHolder);
 };
@@ -584,12 +588,13 @@ VIEWS.einstellungen = () => {
       h('label', { class: 'f' }, h('span', null, 'Farbschema (nur in diesem Browser)'), themeSel)),
     h('div', { class: 'card' }, h('h3', null, 'Mein Konto'),
       h('p', { class: 'muted', style: 'margin-top:0' }, `Benutzername: ${state.me.username} · ${state.me.label}`),
-      state.me.level >= 7 ? h('p', { class: 'muted' }, 'Das Mace-Windu-Konto ist unantastbar, der Name ist fest.') : [
+      (state.me.level >= 7 || state.me.hub) ? h('p', { class: 'muted' }, state.me.hub ? 'Der Name dieses Kontos wird im Jedi Hub verwaltet.' : 'Das Mace-Windu-Konto ist unantastbar, der Name ist fest.') : [
         h('label', { class: 'f' }, h('span', null, 'Anzeigename'), nameIn),
         h('button', { class: 'btn', onclick: async () => {
           try { const keep = state.me.settings; state.me = await api('PUT', '/api/profile', { displayName: nameIn.value }); state.me.settings = keep; toast('Name gespeichert'); render(); } catch (e) { fail(e); }
         } }, 'Namen speichern')]),
     h('div', { class: 'card' }, h('h3', null, 'Passwort ändern'),
+      state.me.hub ? h('p', { class: 'muted', style: 'margin-top:0' }, 'Das Passwort gilt im ganzen Jedi Hub und wird dort gespeichert. Ändern geht nur, wenn der Hub erreichbar ist (kann bis zu einer Minute dauern).') : null,
       h('label', { class: 'f' }, h('span', null, 'Aktuelles Passwort'), oldPw),
       h('label', { class: 'f' }, h('span', null, 'Neues Passwort (min. 8 Zeichen)'), newPw),
       h('button', { class: 'btn', onclick: async () => {
@@ -630,11 +635,34 @@ function renderLogin() {
   const pass = h('input', { type: 'password', autocomplete: 'current-password', required: true });
   const form = h('form', { onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
-    try { state.me = await api('POST', '/api/login', { username: user.value, password: pass.value }); await loadAll(); render(); } catch (x) { err.textContent = x.message; }
+    try { state.me = await api('POST', '/api/login', { username: user.value, password: pass.value }); if (!state.me.mustChange) await loadAll(); render(); } catch (x) { err.textContent = x.message; }
   } },
   h('label', { class: 'f' }, h('span', null, 'Benutzername'), user), h('label', { class: 'f' }, h('span', null, 'Passwort'), pass), err,
   h('button', { class: 'btn', type: 'submit' }, 'Eintreten'));
-  return h('div', { class: 'login' }, h('div', { class: 'box' }, svgEl(EMBLEM), h('h1', null, state.pub.name), h('p', { class: 'sub' }, state.pub.untertitel), form));
+  return h('div', { class: 'login' }, h('div', { class: 'box' }, svgEl(EMBLEM), h('h1', null, state.pub.name), h('p', { class: 'sub' }, state.pub.untertitel), form,
+    state.pub.hubUrl ? h('p', { style: 'margin:18px 0 0' }, h('a', { href: state.pub.hubUrl }, 'Anmeldung über den Jedi Hub')) : null));
+}
+
+/* Startpasswort / Einmal-Passwort: erst ein eigenes Passwort wählen, dann geht es weiter */
+function renderForcedPassword() {
+  const err = h('p', { class: 'err-msg' });
+  const old = h('input', { type: 'password', autocomplete: 'current-password', required: true, autofocus: true });
+  const n1 = h('input', { type: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
+  const n2 = h('input', { type: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
+  const btn = h('button', { class: 'btn', type: 'submit' }, 'Passwort speichern');
+  const form = h('form', { onsubmit: async (e) => {
+    e.preventDefault(); err.textContent = '';
+    if (n1.value !== n2.value) { err.textContent = 'Die beiden neuen Passwörter sind nicht gleich.'; return; }
+    btn.disabled = true; btn.textContent = 'Bitte warten …';
+    try { state.me = await api('POST', '/api/password', { old: old.value, new: n1.value }); await loadAll(); toast('Passwort gespeichert'); render(); }
+    catch (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = 'Passwort speichern'; }
+  } },
+  h('label', { class: 'f' }, h('span', null, 'Aktuelles Passwort (Startpasswort)'), old),
+  h('label', { class: 'f' }, h('span', null, 'Neues Passwort (min. 8 Zeichen)'), n1),
+  h('label', { class: 'f' }, h('span', null, 'Neues Passwort wiederholen'), n2), err, btn);
+  return h('div', { class: 'login' }, h('div', { class: 'box' }, svgEl(EMBLEM), h('h1', null, 'Eigenes Passwort'),
+    h('p', { class: 'sub' }, `Hallo ${state.me.displayName}, bitte wähle jetzt dein eigenes Passwort`), form,
+    h('p', { style: 'margin:18px 0 0' }, h('a', { href: '#', onclick: async (e) => { e.preventDefault(); try { await api('POST', '/api/logout'); } catch { /* egal */ } state.me = null; render(); } }, 'Abmelden'))));
 }
 
 function renderShell() {
@@ -644,7 +672,7 @@ function renderShell() {
     h('nav', { class: 'nav' }, NAV.map((g) => {
       const items = g.items.filter((i) => !i[3] || state.me.level >= i[3]);
       return items.length ? [h('h4', null, g.group), items.map(([id, label, ic]) => h('a', { href: '#/' + id, class: id === view ? 'active' : null, onclick: () => side.classList.remove('open') }, h('span', { class: 'ic' }, ic), label))] : null;
-    })),
+    }), state.me.hubUrl ? [h('h4', null, 'Jedi Hub'), h('a', { href: state.me.hubUrl }, h('span', { class: 'ic' }, '↩'), 'Zurück zum Hub')] : null),
     h('div', { class: 'userbox' }, h('div', { class: 'avatar' }, state.me.displayName.slice(0, 1).toUpperCase()),
       h('div', null, h('div', { class: 'n' }, state.me.displayName), h('div', { class: 'r' }, state.me.label)),
       h('button', { class: 'btn ghost sm', onclick: async () => { try { await api('POST', '/api/logout'); } catch { /* egal */ } state.me = null; render(); }, title: 'Abmelden' }, 'Abmelden')));
@@ -665,6 +693,7 @@ function render() {
   applyTheme();
   closeModal();
   if (!state.me) { app.replaceChildren(renderLogin()); return; }
+  if (state.me.mustChange) { app.replaceChildren(renderForcedPassword()); return; }
   if (currentView() === 'personal' && state.me.level < 5) { go('start'); return; }
   app.replaceChildren(renderShell());
   renderView();
@@ -676,6 +705,6 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal
 (async function boot() {
   applyTheme();
   try { state.pub = await api('GET', '/api/public'); } catch { /* Standardwerte */ }
-  try { state.me = await api('GET', '/api/me'); await loadAll(); } catch { state.me = null; }
+  try { state.me = await api('GET', '/api/me'); if (!state.me.mustChange) await loadAll(); } catch { state.me = null; }
   render();
 })();

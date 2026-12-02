@@ -104,6 +104,10 @@ tbody tr.click:hover td { background: rgba(179,23,31,.1); }
 .b-eingestellt, .b-gering, .b-ausser-dienst, .b-abgesagt { color: var(--muted); }
 .b-entlassen, .b-frei, .b-im-dienst, .b-abgeschlossen, .b-geplant, .b-erledigt { color: #8fd3a0; border-color: #2f6a41; background: rgba(79,154,99,.13); }
 .b-gesucht { animation: pulse 2.4s infinite; }
+.b-hub { color: var(--gold-l); border-color: var(--gold); background: rgba(201,164,92,.12); }
+.b-lokal { color: var(--muted); }
+.b-aktiv { color: #8fd3a0; border-color: #2f6a41; background: rgba(79,154,99,.13); }
+.b-gesperrt, .b-vom-hub-gesperrt { color: #ff8b8f; border-color: #7a0f15; background: rgba(224,52,60,.14); }
 @keyframes pulse { 50% { box-shadow: 0 0 0 4px rgba(224,52,60,.18); } }
 
 /* ---------- Formulare & Buttons ---------- */

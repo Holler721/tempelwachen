@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: tempelwache
+    runtime: node
+    plan: free
+    buildCommand: echo "kein Build nötig"
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: HUB_SSO_SECRET
+        sync: false
+      - key: HUB_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
