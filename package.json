@@ -1,0 +1,14 @@
+{
+  "name": "tempelwache",
+  "version": "1.0.0",
+  "description": "Verwaltungsseite der Tempelwachen des Jedi-Ordens: Strafregister, Regelwerk, Personenregister, Wachen-Register, Fortbildungen",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}
