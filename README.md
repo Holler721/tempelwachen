@@ -32,8 +32,14 @@ Alle Daten liegen in `data/db.json` (sichern = Datei kopieren).
 |---|---|
 | 1 Anwärter | lesen |
 | 2 Tempelwache | Akten und Personen anlegen und bearbeiten |
-| 3 Wachen-Offizier | + Wachen, Fortbildungen, Ankündigungen verwalten |
-| 4 Kommandant | + Regelwerk, Löschen, Personal, Protokoll |
-| 5 Owner | + Seiteneinstellungen; Konto nicht löschbar oder sperrbar |
+| 3 Erfahrene Tempelwache | + Wachen, Fortbildungen, Ankündigungen verwalten |
+| 4 Hohe Kammer | + Regelwerk bearbeiten, Einträge löschen |
+| 5 Tempelwachen Leitung | + Personal und Protokoll |
+| Owner | + Seiteneinstellungen; nicht einstellbar, Konto nicht löschbar oder sperrbar |
+| Mace Windu | über dem Owner, nicht einstellbar, **unantastbar** (kann von niemandem geändert, gesperrt oder gelöscht werden) |
 
-Die Seite startet leer: außer dem Owner-Konto gibt es keine vorgefertigten Daten.
+Im Personal-Reiter lassen sich nur die Stufen 1–5 vergeben, und nur unterhalb der eigenen Stufe.
+
+Die Seite startet leer: außer dem Owner- und dem Mace-Windu-Konto gibt es keine vorgefertigten Daten.
+Beim ersten Start werden beide Konten angelegt (`owner` und `mace.windu`), die Passwörter stehen in der Konsole.
+Eigene Startpasswörter: `OWNER_PASSWORD=... MACE_PASSWORD=... node server.js`.

@@ -442,8 +442,9 @@ VIEWS.fortbildungen = () => {
 VIEWS.personal = () => {
   const holder = h('div');
   const logHolder = h('div');
-  const levelOpts = Object.entries(state.me.levels).filter(([k]) => Number(k) < 5 && (Number(k) < 4 || state.me.level >= 5)).map(([k, l]) => ({ v: k, l }));
-  const mayTouch = (u) => state.me.level >= 5 || u.level < 4;
+  // einstellbar sind nur die Stufen 1–5 und nur unterhalb der eigenen Stufe
+  const levelOpts = Object.entries(state.me.levels).filter(([k]) => Number(k) <= 5 && Number(k) < state.me.level).map(([k, l]) => ({ v: k, l }));
+  const mayTouch = (u) => u.level < 7 && (u.id === state.me.id || u.level < state.me.level);
 
   const load = async () => {
     try {
@@ -458,13 +459,15 @@ VIEWS.personal = () => {
     } catch (e) { fail(e); }
   };
   const openUser = (u) => {
+    if (u.level >= 7) { toast('Das Mace-Windu-Konto ist unantastbar', true); return; }
     if (!mayTouch(u)) { toast('Keine Berechtigung für dieses Konto', true); return; }
-    const isOwner = u.level === 5;
+    const isOwner = u.level === 6;
+    const locked = isOwner || u.id === state.me.id; // Stufe nicht änderbar
     formModal({
       title: 'Konto: ' + u.username, values: { displayName: u.displayName, level: String(u.level), active: u.active ? '1' : '0', password: '' },
       fields: [
         { name: 'displayName', label: 'Anzeigename', full: true },
-        { name: 'level', label: 'Rechtestufe', type: 'select', options: isOwner ? [{ v: '5', l: 'Owner' }] : levelOpts },
+        { name: 'level', label: 'Rechtestufe', type: 'select', options: locked ? [{ v: String(u.level), l: state.me.levels[u.level] }] : levelOpts },
         { name: 'active', label: 'Zugang', type: 'select', options: [{ v: '1', l: 'Aktiv' }, { v: '0', l: 'Gesperrt' }] },
         { name: 'password', label: 'Neues Passwort setzen (leer lassen = unverändert)', type: 'password', full: true },
       ],
@@ -473,7 +476,7 @@ VIEWS.personal = () => {
         if (v.password) body.password = v.password;
         await api('PUT', '/api/users/' + u.id, body); toast('Konto gespeichert'); await load();
       },
-      extraButtons: isOwner || u.id === state.me.id ? [] : [h('button', { class: 'btn danger', type: 'button', onclick: () => { closeModal(); confirmBox(`Konto „${u.username}“ löschen?`, async () => {
+      extraButtons: locked ? [] : [h('button', { class: 'btn danger', type: 'button', onclick: () => { closeModal(); confirmBox(`Konto „${u.username}“ löschen?`, async () => {
         try { await api('DELETE', '/api/users/' + u.id); toast('Konto gelöscht'); await load(); } catch (e) { fail(e); }
       }); } }, 'Löschen')],
     });
@@ -490,8 +493,9 @@ VIEWS.personal = () => {
 
   const legend = h('div', { class: 'card', style: 'margin-bottom:18px' }, h('h3', null, 'Rechtestufen'),
     h('ul', { class: 'list' },
-      [['Anwärter', 'Nur lesen'], ['Tempelwache', 'Akten und Personen anlegen und bearbeiten'], ['Wachen-Offizier', '+ Wachen, Fortbildungen und Ankündigungen verwalten'],
-        ['Kommandant', '+ Regelwerk, Löschen, Personal und Protokoll'], ['Owner', '+ Seiteneinstellungen']].map(([a, b]) => h('li', null, h('strong', null, a), h('span', { class: 'muted' }, b)))));
+      [['Anwärter', 'Nur lesen'], ['Tempelwache', 'Akten und Personen anlegen und bearbeiten'], ['Erfahrene Tempelwache', '+ Wachen, Fortbildungen und Ankündigungen verwalten'],
+        ['Hohe Kammer', '+ Regelwerk bearbeiten und Einträge löschen'], ['Tempelwachen Leitung', '+ Personal und Protokoll'],
+        ['Owner', '+ Seiteneinstellungen (nicht einstellbar)'], ['Mace Windu', 'Über allem, unantastbar (nicht einstellbar)']].map(([a, b]) => h('li', null, h('strong', null, a), h('span', { class: 'muted' }, b)))));
 
   load();
   return h('div', null,
@@ -515,10 +519,11 @@ VIEWS.einstellungen = () => {
       h('label', { class: 'f' }, h('span', null, 'Farbschema (nur in diesem Browser)'), themeSel)),
     h('div', { class: 'card' }, h('h3', null, 'Mein Konto'),
       h('p', { class: 'muted', style: 'margin-top:0' }, `Benutzername: ${state.me.username} · ${state.me.label}`),
-      h('label', { class: 'f' }, h('span', null, 'Anzeigename'), nameIn),
-      h('button', { class: 'btn', onclick: async () => {
-        try { state.me = await api('PUT', '/api/profile', { displayName: nameIn.value }); toast('Name gespeichert'); render(); } catch (e) { fail(e); }
-      } }, 'Namen speichern')),
+      state.me.level >= 7 ? h('p', { class: 'muted' }, 'Das Mace-Windu-Konto ist unantastbar, der Name ist fest.') : [
+        h('label', { class: 'f' }, h('span', null, 'Anzeigename'), nameIn),
+        h('button', { class: 'btn', onclick: async () => {
+          try { const keep = state.me.settings; state.me = await api('PUT', '/api/profile', { displayName: nameIn.value }); state.me.settings = keep; toast('Name gespeichert'); render(); } catch (e) { fail(e); }
+        } }, 'Namen speichern')]),
     h('div', { class: 'card' }, h('h3', null, 'Passwort ändern'),
       h('label', { class: 'f' }, h('span', null, 'Aktuelles Passwort'), oldPw),
       h('label', { class: 'f' }, h('span', null, 'Neues Passwort (min. 8 Zeichen)'), newPw),
@@ -527,7 +532,7 @@ VIEWS.einstellungen = () => {
       } }, 'Passwort ändern')),
   ];
 
-  if (can('editSettings', 'x') || state.me.perms.editSettings) {
+  if (state.me.perms.editSettings) {
     const s = state.me.settings;
     const n = h('input', { value: s.name }), u = h('input', { value: s.untertitel }), w = h('textarea'); w.value = s.willkommen || '';
     cards.push(h('div', { class: 'card' }, h('h3', null, 'Seite (nur Owner)'),
@@ -547,7 +552,7 @@ VIEWS.einstellungen = () => {
 const NAV = [
   { group: 'Allgemein', items: [['start', 'Start', '⌂']] },
   { group: 'Tempelwache', items: [['akten', 'Strafregister', '⚖'], ['regeln', 'Regelwerk der Jedi', '❖'], ['personen', 'Personenregister', '☰'], ['wachen', 'Wachen-Register', '⛨'], ['fortbildungen', 'Fortbildungen', '✦']] },
-  { group: 'Verwaltung', items: [['personal', 'Personal', '♜', 4], ['einstellungen', 'Einstellungen', '⚙']] },
+  { group: 'Verwaltung', items: [['personal', 'Personal', '♜', 5], ['einstellungen', 'Einstellungen', '⚙']] },
 ];
 
 function applyTheme() { document.documentElement.setAttribute('data-theme', localStorage.getItem('tw_theme') || 'crimson'); }
@@ -595,7 +600,7 @@ function render() {
   applyTheme();
   closeModal();
   if (!state.me) { app.replaceChildren(renderLogin()); return; }
-  if (currentView() === 'personal' && state.me.level < 4) { go('start'); return; }
+  if (currentView() === 'personal' && state.me.level < 5) { go('start'); return; }
   app.replaceChildren(renderShell());
   renderView();
 }

@@ -16,14 +16,18 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 /* ------------------------------------------------------------------ */
 /* Konstanten                                                          */
 /* ------------------------------------------------------------------ */
-const LEVELS = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Wachen-Offizier', 4: 'Kommandant', 5: 'Owner' };
+// 1–5 sind einstellbar, 6 = Owner, 7 = Mace Windu (unantastbar, über allem)
+const LEVELS = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Tempelwachen Leitung', 6: 'Owner', 7: 'Mace Windu' };
+const OWNER_LEVEL = 6;
+const MACE_LEVEL = 7;
+const MACE_USERNAME = 'mace.windu';
 
 const E = {
   aktenStatus: ['Offen', 'Festgenommen', 'In Haft', 'Verurteilt', 'Eingestellt', 'Entlassen'],
   schwere: ['Gering', 'Mittel', 'Schwer', 'Kritisch'],
   personStatus: ['Frei', 'Unter Beobachtung', 'Gesucht', 'In Haft', 'Entlassen'],
   personRang: ['Jünger', 'Padawan', 'Jedi-Ritter', 'Jedi-Meister', 'Ratsmitglied', 'Sonstige'],
-  wachenRang: ['Anwärter', 'Tempelwache', 'Wachen-Veteran', 'Wachen-Offizier', 'Kommandant'],
+  wachenRang: ['Anwärter', 'Tempelwache', 'Erfahrene Tempelwache', 'Hohe Kammer', 'Tempelwachen Leitung'],
   wachenStatus: ['Im Dienst', 'Außer Dienst', 'Beurlaubt', 'Suspendiert'],
   fortStatus: ['Geplant', 'Laufend', 'Abgeschlossen', 'Abgesagt'],
 };
@@ -97,6 +101,16 @@ function save() {
   fs.renameSync(tmp, DB_FILE);
 }
 
+// Stellt sicher, dass es genau das unantastbare Mace-Windu-Konto gibt.
+function ensureMace() {
+  if (db.users.some((u) => u.level === MACE_LEVEL)) return false;
+  const pw = process.env.MACE_PASSWORD || crypto.randomBytes(6).toString('base64url');
+  db.users = db.users.filter((u) => u.username.toLowerCase() !== MACE_USERNAME);
+  db.users.push(makeUser(MACE_USERNAME, 'Mace Windu', MACE_LEVEL, pw));
+  console.log('Mace-Windu-Konto angelegt:  Benutzername: ' + MACE_USERNAME + '   Passwort: ' + pw);
+  return true;
+}
+
 function init() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (fs.existsSync(DB_FILE)) {
@@ -106,6 +120,17 @@ function init() {
     db.log = db.log || [];
     db.counters = db.counters || { akten: 0 };
     db.settings = db.settings || {};
+    let changed = false;
+    if (!db.version) {
+      // Umstellung auf die neuen Stufen: alt 5 (Owner) -> 6, alt 4 (Kommandant) -> 5 (Leitung)
+      for (const u of db.users) { if (u.level === 5) u.level = OWNER_LEVEL; else if (u.level === 4) u.level = 5; }
+      const rangMap = { 'Wachen-Veteran': 'Erfahrene Tempelwache', 'Wachen-Offizier': 'Hohe Kammer', Kommandant: 'Tempelwachen Leitung' };
+      for (const w of db.wachen) if (rangMap[w.rang]) w.rang = rangMap[w.rang];
+      db.version = 2;
+      changed = true;
+    }
+    if (ensureMace()) changed = true;
+    if (changed) save();
     return;
   }
   db = {
@@ -114,15 +139,16 @@ function init() {
       untertitel: 'Wächter des Jedi-Tempels',
       willkommen: 'Willkommen im Register der Tempelwache. Wir wahren Kodex und Ordnung des Tempels.',
     },
-    users: [], log: [], counters: { akten: 0 },
+    version: 2, users: [], log: [], counters: { akten: 0 },
   };
   for (const c of Object.keys(COLS)) db[c] = [];
   const pw = process.env.OWNER_PASSWORD || crypto.randomBytes(6).toString('base64url');
-  db.users.push(makeUser('owner', 'Owner', 5, pw));
-  save();
+  db.users.push(makeUser('owner', 'Owner', OWNER_LEVEL, pw));
   console.log('\n=== Erster Start ===');
   console.log('Owner-Konto angelegt:  Benutzername: owner   Passwort: ' + pw);
-  console.log('Bitte das Passwort nach dem ersten Login unter "Einstellungen" ändern.\n');
+  ensureMace();
+  save();
+  console.log('Bitte die Passwörter nach dem ersten Login ändern.\n');
 }
 
 function logAct(user, text) {
@@ -218,8 +244,8 @@ function permsFor(level) {
   for (const [c, def] of Object.entries(COLS)) {
     perms[c] = { create: level >= def.perm.create, update: level >= def.perm.update, del: level >= def.perm.del };
   }
-  perms.manageUsers = level >= 4;
-  perms.editSettings = level >= 5;
+  perms.manageUsers = level >= 5;
+  perms.editSettings = level >= OWNER_LEVEL;
   return perms;
 }
 
@@ -295,6 +321,7 @@ async function handleApi(req, res, url) {
 
   if (seg[0] === 'profile' && method === 'PUT') {
     const b = await readBody(req);
+    if (user.level >= MACE_LEVEL) return send(res, 403, { error: 'Das Mace-Windu-Konto ist unantastbar' });
     const name = String(b.displayName || '').trim().slice(0, 60);
     if (name.length < 2) return send(res, 400, { error: 'Anzeigename zu kurz' });
     user.displayName = name;
@@ -303,7 +330,7 @@ async function handleApi(req, res, url) {
   }
 
   if (seg[0] === 'settings' && method === 'PUT') {
-    if (user.level < 5) return send(res, 403, { error: 'Nur der Owner darf das ändern' });
+    if (user.level < OWNER_LEVEL) return send(res, 403, { error: 'Nur der Owner darf das ändern' });
     const b = await readBody(req);
     db.settings.name = String(b.name || '').trim().slice(0, 60) || 'Tempelwache';
     db.settings.untertitel = String(b.untertitel || '').trim().slice(0, 120);
@@ -314,17 +341,18 @@ async function handleApi(req, res, url) {
   }
 
   if (seg[0] === 'log' && method === 'GET') {
-    if (user.level < 4) return send(res, 403, { error: 'Keine Berechtigung' });
+    if (user.level < 5) return send(res, 403, { error: 'Keine Berechtigung' });
     return send(res, 200, db.log.slice(0, 200));
   }
 
   // --- Benutzerverwaltung (Personal) ---
   if (seg[0] === 'users') {
-    if (user.level < 4) return send(res, 403, { error: 'Keine Berechtigung' });
+    if (user.level < 5) return send(res, 403, { error: 'Keine Berechtigung' });
     const id = seg[1];
     if (method === 'GET' && !id) return send(res, 200, db.users.map(publicUser));
 
-    const mayTouch = (t) => user.level >= 5 || t.level < 4;
+    // Einstellbar sind nur die Stufen 1–5, und nur unterhalb der eigenen Stufe.
+    const assignable = (lv) => [1, 2, 3, 4, 5].includes(lv) && lv < user.level;
 
     if (method === 'POST' && !id) {
       const b = await readBody(req);
@@ -332,8 +360,8 @@ async function handleApi(req, res, url) {
       const level = Number(b.level);
       if (!/^[A-Za-z0-9_.-]{3,32}$/.test(username)) return send(res, 400, { error: 'Benutzername: 3–32 Zeichen (Buchstaben, Zahlen, _ . -)' });
       if (db.users.some((x) => x.username.toLowerCase() === username.toLowerCase())) return send(res, 400, { error: 'Benutzername ist bereits vergeben' });
-      if (![1, 2, 3, 4].includes(level)) return send(res, 400, { error: 'Ungültige Rechtestufe' });
-      if (level >= 4 && user.level < 5) return send(res, 403, { error: 'Nur der Owner darf Kommandanten ernennen' });
+      if (![1, 2, 3, 4, 5].includes(level)) return send(res, 400, { error: 'Ungültige Rechtestufe' });
+      if (!assignable(level)) return send(res, 403, { error: 'Du kannst nur Stufen unterhalb deiner eigenen vergeben' });
       if (String(b.password || '').length < 8) return send(res, 400, { error: 'Passwort: mindestens 8 Zeichen' });
       const displayName = String(b.displayName || '').trim().slice(0, 60) || username;
       const nu = makeUser(username, displayName, level, String(b.password));
@@ -346,20 +374,26 @@ async function handleApi(req, res, url) {
     const target = db.users.find((x) => x.id === id);
     if (!target) return send(res, 404, { error: 'Konto nicht gefunden' });
 
+    // Mace Windu ist unantastbar: niemand kann sein Konto ändern, sperren oder löschen.
+    if (target.level >= MACE_LEVEL) return send(res, 403, { error: 'Das Mace-Windu-Konto ist unantastbar' });
+    const isSelf = target.id === user.id;
+    const mayTouch = isSelf || target.level < user.level;
+
     if (method === 'PUT') {
-      if (!mayTouch(target)) return send(res, 403, { error: 'Keine Berechtigung für dieses Konto' });
+      if (!mayTouch) return send(res, 403, { error: 'Keine Berechtigung für dieses Konto' });
       const b = await readBody(req);
-      if (target.level === 5 && (b.level !== undefined && Number(b.level) !== 5 || b.active === false)) {
+      const isOwner = target.level === OWNER_LEVEL;
+      if (isOwner && ((b.level !== undefined && Number(b.level) !== OWNER_LEVEL) || b.active === false)) {
         return send(res, 400, { error: 'Das Owner-Konto kann nicht herabgestuft oder gesperrt werden' });
       }
       if (b.displayName !== undefined) target.displayName = String(b.displayName).trim().slice(0, 60) || target.displayName;
-      if (b.level !== undefined && target.level !== 5) {
+      if (b.level !== undefined && !isOwner && !isSelf && Number(b.level) !== target.level) {
         const lv = Number(b.level);
-        if (![1, 2, 3, 4].includes(lv)) return send(res, 400, { error: 'Ungültige Rechtestufe' });
-        if (lv >= 4 && user.level < 5) return send(res, 403, { error: 'Nur der Owner darf Kommandanten ernennen' });
+        if (![1, 2, 3, 4, 5].includes(lv)) return send(res, 400, { error: 'Ungültige Rechtestufe' });
+        if (!assignable(lv)) return send(res, 403, { error: 'Du kannst nur Stufen unterhalb deiner eigenen vergeben' });
         target.level = lv;
       }
-      if (b.active !== undefined && target.id !== user.id) target.active = !!b.active;
+      if (b.active !== undefined && !isSelf) target.active = !!b.active;
       if (b.password) {
         if (String(b.password).length < 8) return send(res, 400, { error: 'Passwort: mindestens 8 Zeichen' });
         target.salt = crypto.randomBytes(16).toString('hex');
@@ -371,9 +405,9 @@ async function handleApi(req, res, url) {
     }
 
     if (method === 'DELETE') {
-      if (target.level === 5) return send(res, 400, { error: 'Das Owner-Konto kann nicht gelöscht werden' });
-      if (target.id === user.id) return send(res, 400, { error: 'Das eigene Konto kann nicht gelöscht werden' });
-      if (!mayTouch(target)) return send(res, 403, { error: 'Keine Berechtigung für dieses Konto' });
+      if (target.level === OWNER_LEVEL) return send(res, 400, { error: 'Das Owner-Konto kann nicht gelöscht werden' });
+      if (isSelf) return send(res, 400, { error: 'Das eigene Konto kann nicht gelöscht werden' });
+      if (!mayTouch) return send(res, 403, { error: 'Keine Berechtigung für dieses Konto' });
       db.users = db.users.filter((x) => x.id !== target.id);
       for (const [t, s] of sessions) if (s.userId === target.id) sessions.delete(t);
       logAct(user, `Konto gelöscht: ${target.username}`);
