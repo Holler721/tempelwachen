@@ -38,7 +38,7 @@ const E = {
   aktenStatus: ['Offen', 'Festgenommen', 'In Haft', 'Verurteilt', 'Eingestellt', 'Entlassen'],
   schwere: ['Gering', 'Mittel', 'Schwer', 'Kritisch'],
   personStatus: ['Frei', 'Unter Beobachtung', 'Gesucht', 'In Haft', 'Entlassen'],
-  personRang: ['Jünger', 'Padawan', 'Jedi-Ritter', 'Jedi-Meister', 'Ratsmitglied', 'Sonstige'],
+  personRang: ['Jüngling', 'Padawan', 'Jedi-Ritter', 'Jedi-Meister', 'Ratsmitglied', 'Sonstige'],
   wachenRang: ['Anwärter', 'Tempelwache', 'Erfahrene Tempelwache', 'Hohe Kammer', 'Tempelwachen Leitung', 'Ordens Leitung'],
   wachenStatus: ['Im Dienst', 'Außer Dienst', 'Beurlaubt', 'Suspendiert'],
   fortStatus: ['Geplant', 'Laufend', 'Abgeschlossen', 'Abgesagt'],
@@ -322,7 +322,7 @@ function init() {
   db.users = Array.isArray(db.users) ? db.users : [];
   db.log = Array.isArray(db.log) ? db.log : [];
   db.counters = db.counters || { akten: 0 };
-  const from = existing ? (db.version || 1) : 4;
+  const from = existing ? (db.version || 1) : 5;
   // Hinweis: Die Schritte bis Version 3 rechnen noch mit den damaligen Nummern (Owner 6, Mace Windu 7);
   // der letzte Schritt (Version 4) schiebt Owner und Mace Windu für die neue Stufe "Ordens Leitung" um eins nach oben.
   if (from < 2) {
@@ -340,7 +340,11 @@ function init() {
     for (const u of db.users) { if (u.level === 7) u.level = MACE_LEVEL; else if (u.level === 6) u.level = OWNER_LEVEL; }
     for (const w of db.wachen) if (w.rang === 'Owner' || w.rang === 'Mace Windu') w.rang = 'Ordens Leitung';
   }
-  db.version = 4;
+  if (from < 5) {
+    // Rang "Jünger" heißt jetzt "Jüngling"
+    for (const p of db.personen) if (p.rang === 'Jünger') p.rang = 'Jüngling';
+  }
+  db.version = 5;
   ensureOwner();
   ensureUntouchable();
   for (const u of db.users) syncWache(u); // Personal ins Wachen-Register übernehmen
