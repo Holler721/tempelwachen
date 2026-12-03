@@ -555,7 +555,7 @@ VIEWS.personal = () => {
         if (v.password) body.password = v.password;
         await api('PUT', '/api/users/' + u.id, body); toast('Konto gespeichert'); await load();
       },
-      extraButtons: locked || u.hub ? [] : [h('button', { class: 'btn danger', type: 'button', onclick: () => { closeModal(); confirmBox(`Konto „${u.username}“ löschen?`, async () => {
+      extraButtons: locked || (u.hub && state.me.level < 7) ? [] : [h('button', { class: 'btn danger', type: 'button', onclick: () => { closeModal(); confirmBox(`Konto „${u.username}“ löschen?` + (u.hub ? ' Es kommt vom Hub und wird bei der nächsten Anmeldung oder Synchronisierung neu angelegt, solange der Hub-Zugang bestehen bleibt.' : ''), async () => {
         try { await api('DELETE', '/api/users/' + u.id); toast('Konto gelöscht'); await load(); } catch (e) { fail(e); }
       }); } }, 'Löschen')],
     });

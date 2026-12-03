@@ -48,7 +48,7 @@ Jedes Token ist signiert (HMAC-SHA256), nur für diese Seite, kurz gültig und n
 
 ### Hub-Konten auf dieser Seite
 
-- Name und Passwort kommen vom Hub und lassen sich hier nicht ändern oder zurücksetzen. Löschen geht nur im Hub, hier kann man sie sperren.
+- Name und Passwort kommen vom Hub und lassen sich hier nicht ändern oder zurücksetzen. Löschen ist nur dem Owner möglich (das Konto wird hier entfernt, kommt aber wieder, solange der Hub-Zugang besteht; dauerhaft entziehen geht im Hub). Alle anderen können sie hier nur sperren.
 - Die **Rechtestufe** vergibt diese Seite (Personal). Neue Hub-Konten starten als Anwärter. Der Hub überschreibt sie nie.
 - Eine Sperre, die hier gesetzt wurde, bleibt auch bestehen, wenn der Hub den Zugang wieder gibt.
 - Hub-Konten erscheinen automatisch im Wachen-Register.

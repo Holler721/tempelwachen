@@ -777,7 +777,7 @@ async function handleApi(req, res, url) {
       if (target.level === OWNER_LEVEL) return send(res, 400, { error: 'Das Owner-Konto kann nicht gelöscht werden' });
       if (isSelf) return send(res, 400, { error: 'Das eigene Konto kann nicht gelöscht werden' });
       if (!mayTouch) return send(res, 403, { error: 'Keine Berechtigung für dieses Konto' });
-      if (target.hub) return send(res, 400, { error: 'Hub-Konten werden im Hub gelöscht oder entzogen. Hier kannst du das Konto nur sperren.' });
+      if (target.hub && user.level < OWNER_LEVEL) return send(res, 400, { error: 'Hub-Konten werden im Hub gelöscht oder entzogen. Hier kannst du das Konto nur sperren (löschen kann nur der Owner).' });
       unlinkWache(target);
       db.users = db.users.filter((x) => x.id !== target.id);
       killSessions(target.id);
