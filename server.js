@@ -35,14 +35,14 @@ const ORDEN_LEVEL = 6; // Ordens Leitung: kann alles, steht unter Owner und Mace
 const OWNER_LEVEL = 7;
 const MACE_LEVEL = 8;
 const RESERVED = ['owner', 'mace windu']; // diese Namen gibt es auf allen Seiten nur lokal, der Hub übernimmt sie nie
-const RANG_BY_LEVEL = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Tempelwachen Leitung', 6: 'Ordens Leitung' };
+const RANG_BY_LEVEL = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Tempelwachen Leitung' };
 
 const E = {
   aktenStatus: ['Offen', 'Festgenommen', 'In Haft', 'Verurteilt', 'Eingestellt', 'Entlassen'],
   schwere: ['Gering', 'Mittel', 'Schwer', 'Kritisch'],
   personStatus: ['Frei', 'Unter Beobachtung', 'Gesucht', 'In Haft', 'Entlassen'],
   personRang: ['Jüngling', 'Padawan', 'Jedi-Ritter', 'Jedi-Meister', 'Ratsmitglied', 'Sonstige'],
-  wachenRang: ['Anwärter', 'Tempelwache', 'Erfahrene Tempelwache', 'Hohe Kammer', 'Tempelwachen Leitung', 'Ordens Leitung'],
+  wachenRang: ['Anwärter', 'Tempelwache', 'Erfahrene Tempelwache', 'Hohe Kammer', 'Tempelwachen Leitung'],
   wachenStatus: ['Im Dienst', 'Außer Dienst', 'Beurlaubt', 'Suspendiert'],
   fortStatus: ['Geplant', 'Laufend', 'Abgeschlossen', 'Abgesagt'],
 };
@@ -246,7 +246,17 @@ setInterval(() => { const now = Date.now(); for (const [k, v] of fails) if (now 
 /* Wachen-Register wird automatisch aus dem Personal gepflegt:
    jedes Konto der Stufen 1–5 hat genau einen verknüpften Wachen-Eintrag. */
 function syncWache(u) {
-  if (!u || !RANG_BY_LEVEL[u.level]) return null; // Owner und Mace Windu stehen nicht im Register
+  if (!u) return null;
+  if (!RANG_BY_LEVEL[u.level]) {
+    // Ordens Leitung, Owner und Mace Windu stehen nicht im Register und haben keine TW-Nummer.
+    // Wird jemand zur Ordens Leitung befördert, fällt sein Eintrag samt Zuordnungen weg.
+    const old = db.wachen.find((x) => x.userId === u.id);
+    if (old) {
+      db.wachen = db.wachen.filter((x) => x !== old);
+      for (const f of db.fortbildungen) { f.teilnehmer = (f.teilnehmer || []).filter((id) => id !== old.id); if (f.abschluesse) delete f.abschluesse[old.id]; }
+    }
+    return null;
+  }
   let w = db.wachen.find((x) => x.userId === u.id);
   if (!w) {
     w = {
