@@ -70,9 +70,9 @@ Jedes Token ist signiert (HMAC-SHA256), nur für diese Seite, kurz gültig und n
 
 ## Wachen-Register und Fortbildungen
 
-- Das Wachen-Register füllt sich automatisch aus dem Personal: Jedes Konto der Stufen 1–5 bekommt einen Eintrag. Name und Rang folgen dem Konto (Stufe ändern = Rang ändert sich), Sperren setzt den Status auf „Suspendiert“, Konto löschen auf „Außer Dienst“ (der Eintrag und die Fortbildungshistorie bleiben). Owner und Mace Windu stehen nicht im Register.
+- Das Wachen-Register füllt sich automatisch aus dem Personal: Jedes Konto der Stufen 1–6 bekommt einen Eintrag. Name und Rang folgen dem Konto (Stufe ändern = Rang ändert sich), Sperren setzt den Status auf „Suspendiert“, Konto löschen auf „Außer Dienst“ (der Eintrag und die Fortbildungshistorie bleiben). Owner und Mace Windu stehen nicht im Register.
 - Zusätzlich können Wachen ohne Konto von Hand eingetragen werden.
-- Fortbildungen lassen sich im Wachen-Eintrag („+ Fortbildung hinzufügen“) oder in der Fortbildung („+ Wache hinzufügen“) zuordnen und mit Datum als erledigt markieren. Die Tabellen zeigen „x/y erledigt“. Zuordnen und Abhaken dürfen ab Stufe 3.
+- Fortbildungen lassen sich im Wachen-Eintrag („+ Fortbildung hinzufügen“) oder in der Fortbildung („+ Wache hinzufügen“) zuordnen und mit Datum als erledigt markieren. Die Tabellen zeigen „x/y erledigt“. Zuordnen und Abhaken dürfen ab Stufe 4 (Hohe Kammer).
 
 ## Rechtestufen
 
@@ -80,13 +80,14 @@ Jedes Token ist signiert (HMAC-SHA256), nur für diese Seite, kurz gültig und n
 |---|---|
 | 1 Anwärter | lesen |
 | 2 Tempelwache | Akten und Personen anlegen und bearbeiten |
-| 3 Erfahrene Tempelwache | + Wachen, Fortbildungen, Ankündigungen verwalten |
-| 4 Hohe Kammer | + Regelwerk bearbeiten, Einträge löschen |
+| 3 Erfahrene Tempelwache | wie Tempelwache, keine zusätzlichen Rechte |
+| 4 Hohe Kammer | + Wachen, Fortbildungen, Ankündigungen und Regelwerk verwalten, Einträge löschen |
 | 5 Tempelwachen Leitung | + Personal und Protokoll |
-| Owner | + Seiteneinstellungen; nicht einstellbar, Konto nicht löschbar oder sperrbar |
+| 6 Ordens Leitung | kann alles, auch die Seiteneinstellungen |
+| Owner | über der Ordens Leitung; nicht einstellbar, Konto nicht löschbar oder sperrbar |
 | Mace Windu | über dem Owner, nicht einstellbar, **unantastbar** (kann von niemandem geändert, gesperrt oder gelöscht werden) |
 
-Im Personal-Reiter lassen sich nur die Stufen 1–5 vergeben, und nur unterhalb der eigenen Stufe. Neue lokale Konten und vom Admin gesetzte Passwörter sind Startpasswörter: Die Person wählt beim ersten Login ein eigenes.
+Im Personal-Reiter lassen sich nur die Stufen 1–6 vergeben, und nur unterhalb der eigenen Stufe (die Ordens Leitung kann also bis Tempelwachen Leitung ernennen, der Owner auch die Ordens Leitung). Das Wachen-Register führt die Stufen 1–6, Owner und Mace Windu stehen nicht darin. Neue lokale Konten und vom Admin gesetzte Passwörter sind Startpasswörter: Die Person wählt beim ersten Login ein eigenes.
 
 Die Seite startet leer: außer Owner und Mace Windu gibt es keine vorgefertigten Konten oder Daten.
 

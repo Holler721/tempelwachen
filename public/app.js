@@ -509,9 +509,9 @@ VIEWS.fortbildungen = () => {
 VIEWS.personal = () => {
   const holder = h('div');
   const logHolder = h('div');
-  // einstellbar sind nur die Stufen 1–5 und nur unterhalb der eigenen Stufe
-  const levelOpts = Object.entries(state.me.levels).filter(([k]) => Number(k) <= 5 && Number(k) < state.me.level).map(([k, l]) => ({ v: k, l }));
-  const mayTouch = (u) => u.level < 7 && (u.id === state.me.id || u.level < state.me.level);
+  // einstellbar sind nur die Stufen 1–6 (bis Ordens Leitung) und nur unterhalb der eigenen Stufe; 7 = Owner, 8 = Mace Windu
+  const levelOpts = Object.entries(state.me.levels).filter(([k]) => Number(k) <= 6 && Number(k) < state.me.level).map(([k, l]) => ({ v: k, l }));
+  const mayTouch = (u) => u.level < 8 && (u.id === state.me.id || u.level < state.me.level);
 
   const load = async () => {
     try {
@@ -527,9 +527,9 @@ VIEWS.personal = () => {
     } catch (e) { fail(e); }
   };
   const openUser = (u) => {
-    if (u.level >= 7) { toast('Das Mace-Windu-Konto ist unantastbar', true); return; }
+    if (u.level >= 8) { toast('Das Mace-Windu-Konto ist unantastbar', true); return; }
     if (!mayTouch(u)) { toast('Keine Berechtigung für dieses Konto', true); return; }
-    const isOwner = u.level === 6;
+    const isOwner = u.level === 7;
     const locked = isOwner || u.id === state.me.id; // Stufe nicht änderbar
     formModal({
       title: 'Konto: ' + u.username, values: { displayName: u.displayName, level: String(u.level), active: u.active ? '1' : '0', password: '' },
@@ -562,9 +562,10 @@ VIEWS.personal = () => {
 
   const legend = h('div', { class: 'card', style: 'margin-bottom:18px' }, h('h3', null, 'Rechtestufen'),
     h('ul', { class: 'list' },
-      [['Anwärter', 'Nur lesen'], ['Tempelwache', 'Akten und Personen anlegen und bearbeiten'], ['Erfahrene Tempelwache', '+ Wachen, Fortbildungen und Ankündigungen verwalten'],
-        ['Hohe Kammer', '+ Regelwerk bearbeiten und Einträge löschen'], ['Tempelwachen Leitung', '+ Personal und Protokoll'],
-        ['Owner', '+ Seiteneinstellungen (nicht einstellbar)'], ['Mace Windu', 'Über allem, unantastbar (nicht einstellbar)']].map(([a, b]) => h('li', null, h('strong', null, a), h('span', { class: 'muted' }, b)))));
+      [['Anwärter', 'Nur lesen'], ['Tempelwache', 'Akten und Personen anlegen und bearbeiten'], ['Erfahrene Tempelwache', 'Wie Tempelwache, keine zusätzlichen Rechte'],
+        ['Hohe Kammer', '+ Wachen, Fortbildungen, Ankündigungen und Regelwerk verwalten, Einträge löschen'], ['Tempelwachen Leitung', '+ Personal und Protokoll'],
+        ['Ordens Leitung', 'Kann alles, auch Seiteneinstellungen'],
+        ['Owner', 'Über der Ordens Leitung (nicht einstellbar)'], ['Mace Windu', 'Über allem, unantastbar (nicht einstellbar)']].map(([a, b]) => h('li', null, h('strong', null, a), h('span', { class: 'muted' }, b)))));
 
   load();
   return h('div', null,
@@ -588,7 +589,7 @@ VIEWS.einstellungen = () => {
       h('label', { class: 'f' }, h('span', null, 'Farbschema (nur in diesem Browser)'), themeSel)),
     h('div', { class: 'card' }, h('h3', null, 'Mein Konto'),
       h('p', { class: 'muted', style: 'margin-top:0' }, `Benutzername: ${state.me.username} · ${state.me.label}`),
-      (state.me.level >= 7 || state.me.hub) ? h('p', { class: 'muted' }, state.me.hub ? 'Der Name dieses Kontos wird im Jedi Hub verwaltet.' : 'Das Mace-Windu-Konto ist unantastbar, der Name ist fest.') : [
+      (state.me.level >= 8 || state.me.hub) ? h('p', { class: 'muted' }, state.me.hub ? 'Der Name dieses Kontos wird im Jedi Hub verwaltet.' : 'Das Mace-Windu-Konto ist unantastbar, der Name ist fest.') : [
         h('label', { class: 'f' }, h('span', null, 'Anzeigename'), nameIn),
         h('button', { class: 'btn', onclick: async () => {
           try { const keep = state.me.settings; state.me = await api('PUT', '/api/profile', { displayName: nameIn.value }); state.me.settings = keep; toast('Name gespeichert'); render(); } catch (e) { fail(e); }

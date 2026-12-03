@@ -25,19 +25,21 @@ const HUB_URL = (process.env.HUB_URL || '').replace(/\/+$/, '');
 /* ------------------------------------------------------------------ */
 /* Konstanten                                                          */
 /* ------------------------------------------------------------------ */
-// 1–5 sind einstellbar, 6 = Owner, 7 = Mace Windu (unantastbar, über allem)
-const LEVELS = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Tempelwachen Leitung', 6: 'Owner', 7: 'Mace Windu' };
-const OWNER_LEVEL = 6;
-const MACE_LEVEL = 7;
+// 1–6 sind im Personal einstellbar, 7 = Owner, 8 = Mace Windu (unantastbar, über allem)
+const LEVELS = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Tempelwachen Leitung', 6: 'Ordens Leitung', 7: 'Owner', 8: 'Mace Windu' };
+const ASSIGNABLE = [1, 2, 3, 4, 5, 6];
+const ORDEN_LEVEL = 6; // Ordens Leitung: kann alles, steht unter Owner und Mace Windu
+const OWNER_LEVEL = 7;
+const MACE_LEVEL = 8;
 const RESERVED = ['owner', 'mace windu']; // diese Namen gibt es auf allen Seiten nur lokal, der Hub übernimmt sie nie
-const RANG_BY_LEVEL = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Tempelwachen Leitung' };
+const RANG_BY_LEVEL = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Tempelwachen Leitung', 6: 'Ordens Leitung' };
 
 const E = {
   aktenStatus: ['Offen', 'Festgenommen', 'In Haft', 'Verurteilt', 'Eingestellt', 'Entlassen'],
   schwere: ['Gering', 'Mittel', 'Schwer', 'Kritisch'],
   personStatus: ['Frei', 'Unter Beobachtung', 'Gesucht', 'In Haft', 'Entlassen'],
   personRang: ['Jünger', 'Padawan', 'Jedi-Ritter', 'Jedi-Meister', 'Ratsmitglied', 'Sonstige'],
-  wachenRang: ['Anwärter', 'Tempelwache', 'Erfahrene Tempelwache', 'Hohe Kammer', 'Tempelwachen Leitung'],
+  wachenRang: ['Anwärter', 'Tempelwache', 'Erfahrene Tempelwache', 'Hohe Kammer', 'Tempelwachen Leitung', 'Ordens Leitung'],
   wachenStatus: ['Im Dienst', 'Außer Dienst', 'Beurlaubt', 'Suspendiert'],
   fortStatus: ['Geplant', 'Laufend', 'Abgeschlossen', 'Abgesagt'],
 };
@@ -69,21 +71,21 @@ const COLS = {
     },
   },
   wachen: {
-    perm: { create: 3, update: 3, del: 4 },
+    perm: { create: 4, update: 4, del: 4 },
     fields: {
       name: { max: 120, req: true }, rang: { enum: E.wachenRang }, abzeichen: { max: 30 },
       status: { enum: E.wachenStatus }, einheit: { max: 120 }, eintritt: { date: true }, notizen: { max: 5000 },
     },
   },
   fortbildungen: {
-    perm: { create: 3, update: 3, del: 4 },
+    perm: { create: 4, update: 4, del: 4 },
     fields: {
       titel: { max: 200, req: true }, ausbilder: { max: 120 }, datum: { date: true }, ort: { max: 120 },
       status: { enum: E.fortStatus }, beschreibung: { max: 5000 }, teilnehmer: { list: true },
     },
   },
   ankuendigungen: {
-    perm: { create: 3, update: 3, del: 3 },
+    perm: { create: 4, update: 4, del: 4 },
     fields: { titel: { max: 200, req: true }, text: { max: 5000 } },
   },
 };
@@ -241,7 +243,7 @@ setInterval(() => { const now = Date.now(); for (const [k, v] of fails) if (now 
 /* Wachen-Register wird automatisch aus dem Personal gepflegt:
    jedes Konto der Stufen 1–5 hat genau einen verknüpften Wachen-Eintrag. */
 function syncWache(u) {
-  if (!u || u.level < 1 || u.level > 5) return null;
+  if (!u || !RANG_BY_LEVEL[u.level]) return null; // Owner und Mace Windu stehen nicht im Register
   let w = db.wachen.find((x) => x.userId === u.id);
   if (!w) {
     w = {
@@ -320,18 +322,25 @@ function init() {
   db.users = Array.isArray(db.users) ? db.users : [];
   db.log = Array.isArray(db.log) ? db.log : [];
   db.counters = db.counters || { akten: 0 };
-  const from = existing ? (db.version || 1) : 3;
+  const from = existing ? (db.version || 1) : 4;
+  // Hinweis: Die Schritte bis Version 3 rechnen noch mit den damaligen Nummern (Owner 6, Mace Windu 7);
+  // der letzte Schritt (Version 4) schiebt Owner und Mace Windu für die neue Stufe "Ordens Leitung" um eins nach oben.
   if (from < 2) {
     // Umstellung auf die neuen Stufen: alt 5 (Owner) -> 6, alt 4 (Kommandant) -> 5 (Leitung)
-    for (const u of db.users) { if (u.level === 5) u.level = OWNER_LEVEL; else if (u.level === 4) u.level = 5; }
+    for (const u of db.users) { if (u.level === 5) u.level = 6; else if (u.level === 4) u.level = 5; }
     const rangMap = { 'Wachen-Veteran': 'Erfahrene Tempelwache', 'Wachen-Offizier': 'Hohe Kammer', Kommandant: 'Tempelwachen Leitung' };
     for (const w of db.wachen) if (rangMap[w.rang]) w.rang = rangMap[w.rang];
   }
   if (from < 3) {
     // Mace Windu heißt jetzt wie auf allen Seiten "Mace Windu" (früher "mace.windu" mit Zufallspasswort)
-    db.users = db.users.filter((u) => !(u.level >= MACE_LEVEL && userKey(u.username) !== 'mace windu'));
+    db.users = db.users.filter((u) => !(u.level >= 7 && userKey(u.username) !== 'mace windu'));
   }
-  db.version = 3;
+  if (from < 4) {
+    // neue Stufe 6 "Ordens Leitung": Owner 6 -> 7, Mace Windu 7 -> 8
+    for (const u of db.users) { if (u.level === 7) u.level = MACE_LEVEL; else if (u.level === 6) u.level = OWNER_LEVEL; }
+    for (const w of db.wachen) if (w.rang === 'Owner' || w.rang === 'Mace Windu') w.rang = 'Ordens Leitung';
+  }
+  db.version = 4;
   ensureOwner();
   ensureUntouchable();
   for (const u of db.users) syncWache(u); // Personal ins Wachen-Register übernehmen
@@ -390,7 +399,7 @@ function permsFor(level) {
     perms[c] = { create: level >= def.perm.create, update: level >= def.perm.update, del: level >= def.perm.del };
   }
   perms.manageUsers = level >= 5;
-  perms.editSettings = level >= OWNER_LEVEL;
+  perms.editSettings = level >= ORDEN_LEVEL; // Ordens Leitung kann alles, auch die Seiteneinstellungen
   return perms;
 }
 function mePayload(u) {
@@ -613,7 +622,7 @@ async function handleApi(req, res, url) {
   }
 
   if (seg[0] === 'settings' && method === 'PUT') {
-    if (user.level < OWNER_LEVEL) return send(res, 403, { error: 'Nur der Owner darf das ändern' });
+    if (user.level < ORDEN_LEVEL) return send(res, 403, { error: 'Nur die Ordens Leitung darf das ändern' });
     const b = await readBody(req);
     db.settings.name = String(b.name || '').trim().slice(0, 60) || 'Tempelwache';
     db.settings.untertitel = String(b.untertitel || '').trim().slice(0, 120);
@@ -634,8 +643,8 @@ async function handleApi(req, res, url) {
     const id = seg[1];
     if (method === 'GET' && !id) return send(res, 200, db.users.map(publicUser));
 
-    // Einstellbar sind nur die Stufen 1–5, und nur unterhalb der eigenen Stufe.
-    const assignable = (lv) => [1, 2, 3, 4, 5].includes(lv) && lv < user.level;
+    // Einstellbar sind nur die Stufen 1–6, und nur unterhalb der eigenen Stufe.
+    const assignable = (lv) => ASSIGNABLE.includes(lv) && lv < user.level;
 
     if (method === 'POST' && !id) {
       const b = await readBody(req);
@@ -643,7 +652,7 @@ async function handleApi(req, res, url) {
       const level = Number(b.level);
       if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$/.test(username)) return send(res, 400, { error: 'Benutzername: 3–32 Zeichen (Buchstaben, Zahlen, _ . -), beginnt mit Buchstabe oder Zahl' });
       if (findByKey(userKey(username)) || isReserved(userKey(username))) return send(res, 400, { error: 'Benutzername ist bereits vergeben' });
-      if (![1, 2, 3, 4, 5].includes(level)) return send(res, 400, { error: 'Ungültige Rechtestufe' });
+      if (!ASSIGNABLE.includes(level)) return send(res, 400, { error: 'Ungültige Rechtestufe' });
       if (!assignable(level)) return send(res, 403, { error: 'Du kannst nur Stufen unterhalb deiner eigenen vergeben' });
       if (String(b.password || '').length < 8) return send(res, 400, { error: 'Passwort: mindestens 8 Zeichen' });
       const displayName = String(b.displayName || '').trim().slice(0, 60) || username;
@@ -679,7 +688,7 @@ async function handleApi(req, res, url) {
       }
       if (b.level !== undefined && !isOwner && !isSelf && Number(b.level) !== target.level) {
         const lv = Number(b.level);
-        if (![1, 2, 3, 4, 5].includes(lv)) return send(res, 400, { error: 'Ungültige Rechtestufe' });
+        if (!ASSIGNABLE.includes(lv)) return send(res, 400, { error: 'Ungültige Rechtestufe' });
         if (!assignable(lv)) return send(res, 403, { error: 'Du kannst nur Stufen unterhalb deiner eigenen vergeben' });
         target.level = lv;
       }
