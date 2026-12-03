@@ -29,7 +29,8 @@ const HUB_URL = (process.env.HUB_URL || '').replace(/\/+$/, '');
 const LEVELS = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Tempelwachen Leitung', 6: 'Ordens Leitung', 7: 'Owner', 8: 'Mace Windu' };
 const ASSIGNABLE = [1, 2, 3, 4, 5, 6];
 const MANAGE_LEVEL = 4; // Hohe Kammer: gleiche Rechte wie die Tempelwachen Leitung (Personal, Protokoll)
-const NAME_LEVEL = 5; // ab hier werden echte Kontonamen gezeigt (Tempelwachen Leitung und darüber), alle anderen sehen nur die TW-Nummer
+const NAME_LEVELS = [5, 7]; // echte Kontonamen sehen nur Tempelwachen Leitung (5) und der Owner (7); Hohe Kammer, Ordens Leitung und Mace Windu sehen nur TW-Nummern
+const seesNames = (level) => NAME_LEVELS.includes(level);
 const ORDEN_LEVEL = 6; // Ordens Leitung: kann alles, steht unter Owner und Mace Windu
 const OWNER_LEVEL = 7;
 const MACE_LEVEL = 8;
@@ -285,11 +286,11 @@ function nextTw() {
   do { tw = 'TW-' + String(n++).padStart(4, '0'); } while (twTaken(tw));
   return tw;
 }
-/* Echte Kontonamen sehen nur Stufe >= NAME_LEVEL. Für alle anderen wird jeder Kontoname (Benutzername, Anzeigename,
+/* Echte Kontonamen sehen nur Stufen aus NAME_LEVELS. Für alle anderen wird jeder Kontoname (Benutzername, Anzeigename,
    frühere Namen) in allen Antworten durch die TW-Nummer ersetzt, auch in Protokoll und Freitexten. */
 const escRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function redactor(viewer) {
-  if (viewer.level >= NAME_LEVEL) return (x) => x;
+  if (seesNames(viewer.level)) return (x) => x;
   const m = new Map();
   for (const w of db.wachen) {
     if (!w.aliases || !w.aliases.length || !w.twNummer) continue;
@@ -453,7 +454,7 @@ function permsFor(level) {
     perms[c] = { create: level >= def.perm.create, update: level >= def.perm.update, del: level >= def.perm.del };
   }
   perms.manageUsers = level >= MANAGE_LEVEL;
-  perms.seeNames = level >= NAME_LEVEL;
+  perms.seeNames = seesNames(level);
   perms.editSettings = level >= ORDEN_LEVEL; // Ordens Leitung kann alles, auch die Seiteneinstellungen
   return perms;
 }
@@ -738,7 +739,7 @@ async function handleApi(req, res, url) {
         return send(res, 400, { error: 'Das Owner-Konto kann nicht herabgestuft oder gesperrt werden' });
       }
       if (b.password && target.hub) return send(res, 400, { error: 'Dieses Konto wird im Hub verwaltet. Das Passwort bitte dort zurücksetzen.' });
-      if (b.displayName !== undefined && user.level >= NAME_LEVEL) { // wer die Namen nicht sieht, darf sie auch nicht ändern
+      if (b.displayName !== undefined && seesNames(user.level)) { // wer die Namen nicht sieht, darf sie auch nicht ändern
         const dn = String(b.displayName).trim().slice(0, 60);
         if (target.hub) { if (dn && dn !== target.displayName) return send(res, 400, { error: 'Der Name dieses Kontos wird im Hub verwaltet' }); }
         else target.displayName = dn || target.displayName;
@@ -850,7 +851,7 @@ async function handleApi(req, res, url) {
     if (method === 'PUT') {
       if (user.level < def.perm.update) return send(res, 403, { error: 'Keine Berechtigung' });
       const body = await readBody(req);
-      if (col === 'wachen' && user.level < NAME_LEVEL && rec.aliases && rec.aliases.length) body.name = rec.name; // Name bleibt unberührt, wenn er nicht sichtbar ist
+      if (col === 'wachen' && !seesNames(user.level) && rec.aliases && rec.aliases.length) body.name = rec.name; // Name bleibt unberührt, wenn er nicht sichtbar ist
       const r = validate(col, { ...rec, ...body });
       if (r.error) return send(res, 400, { error: r.error });
       if (col === 'wachen') {
