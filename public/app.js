@@ -143,7 +143,12 @@ const can = (col, what) => !!state.me?.perms?.[col]?.[what];
 const personName = (id) => state.data.personen.find((p) => p.id === id)?.name;
 // TW-Nummer steht überall vorn; der Name folgt nur, wenn er sichtbar ist (echte Kontonamen sieht nur die Tempelwachen Leitung aufwärts)
 const wLabel = (w) => (w.twNummer ? w.twNummer + (w.name && w.name !== w.twNummer ? ' · ' + w.name : '') : w.name);
-const wSort = (a, b) => String(a.twNummer || '').localeCompare(String(b.twNummer || ''), 'de', { numeric: true }) || a.name.localeCompare(b.name, 'de');
+// Standard-Sortierung überall: höchster Rang zuerst, innerhalb eines Rangs nach TW-Nummer bzw. Name
+const rankIdx = (list, r) => list.indexOf(r);
+const wSort = (a, b) => rankIdx(state.me.enums.wachenRang, b.rang) - rankIdx(state.me.enums.wachenRang, a.rang)
+  || String(a.twNummer || '').localeCompare(String(b.twNummer || ''), 'de', { numeric: true }) || a.name.localeCompare(b.name, 'de');
+const pRank = (r) => (r === 'Sonstige' ? -1 : rankIdx(state.me.enums.personRang, r));
+const pSort = (a, b) => pRank(b.rang) - pRank(a.rang) || a.name.localeCompare(b.name, 'de');
 const wachenName = (id) => { const w = state.data.wachen.find((x) => x.id === id); return w ? wLabel(w) : undefined; };
 
 /* ---------- Tabellen-Baustein ---------- */
@@ -194,7 +199,7 @@ VIEWS.start = () => {
     ['Geplante Fortbildungen', d.fortbildungen.filter((f) => f.status === 'Geplant').length],
   ];
   const latest = [...d.akten].sort((a, b) => (b.created || '').localeCompare(a.created || '')).slice(0, 6);
-  const wanted = d.personen.filter((p) => p.status === 'Gesucht');
+  const wanted = d.personen.filter((p) => p.status === 'Gesucht').sort(pSort);
   const anns = [...d.ankuendigungen].sort((a, b) => (b.created || '').localeCompare(a.created || ''));
 
   const annForm = () => formModal({
@@ -352,7 +357,7 @@ function openPerson(p) {
 VIEWS.personen = () => {
   const holder = h('div');
   const draw = (q = '', st = '') => {
-    const rows = state.data.personen.filter((p) => (!st || p.status === st) && matches(p, q, ['name', 'spezies', 'rang', 'zugehoerigkeit'])).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    const rows = state.data.personen.filter((p) => (!st || p.status === st) && matches(p, q, ['name', 'spezies', 'rang', 'zugehoerigkeit'])).sort(pSort);
     holder.replaceChildren(table([
       { label: 'Name', get: (p) => p.name }, { label: 'Spezies', get: (p) => p.spezies }, { label: 'Rang', get: (p) => p.rang },
       { label: 'Zugehörigkeit', get: (p) => p.zugehoerigkeit }, { label: 'Status', get: (p) => badge(p.status) },
@@ -469,7 +474,7 @@ function openFort(f) {
   const canEdit = can('fortbildungen', 'update');
   const members = (f.teilnehmer || []).map((id) => state.data.wachen.find((w) => w.id === id)).filter(Boolean).sort(wSort);
   const doneCount = members.filter((w) => isDone(f, w.id)).length;
-  const avail = state.data.wachen.filter((w) => !(f.teilnehmer || []).includes(w.id));
+  const avail = state.data.wachen.filter((w) => !(f.teilnehmer || []).includes(w.id)).sort(wSort);
   openModal(f.titel, h('div', null,
     detail([['Status', badge(f.status)], ['Datum', fmtDate(f.datum)], ['Ausbilder', f.ausbilder], ['Ort', f.ort], ['Inhalt', f.beschreibung]]),
     h('h3', { class: 'sub' }, `Teilnehmer (${doneCount} von ${members.length} erledigt)`),
@@ -525,7 +530,7 @@ VIEWS.personal = () => {
         { label: 'Rechtestufe', get: (u) => u.label },
         { label: 'Art', get: (u) => badge(u.hub ? 'Hub' : 'Lokal') },
         { label: 'Status', get: (u) => badge(!u.active ? 'Gesperrt' : u.hubBlocked ? 'Vom Hub gesperrt' : 'Aktiv') }, { label: 'Letzter Login', get: (u) => fmtTime(u.lastLogin) },
-      ], users, (u) => openUser(u), 'Keine Konten.'));
+      ], [...users].sort((a, b) => b.level - a.level || String(a.tw || a.username).localeCompare(String(b.tw || b.username), 'de', { numeric: true })), (u) => openUser(u), 'Keine Konten.'));
       const log = await api('GET', '/api/log');
       logHolder.replaceChildren(log.length ? table([{ label: 'Zeit', get: (l) => fmtTime(l.time) }, { label: 'Wer', get: (l) => l.user }, { label: 'Aktion', get: (l) => l.text }], log.slice(0, 60))
         : h('div', { class: 'tablewrap' }, h('div', { class: 'empty' }, 'Noch keine Einträge.')));
