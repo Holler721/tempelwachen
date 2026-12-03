@@ -74,6 +74,12 @@ Jedes Token ist signiert (HMAC-SHA256), nur für diese Seite, kurz gültig und n
 - Zusätzlich können Wachen ohne Konto von Hand eingetragen werden.
 - Fortbildungen lassen sich im Wachen-Eintrag („+ Fortbildung hinzufügen“) oder in der Fortbildung („+ Wache hinzufügen“) zuordnen und mit Datum als erledigt markieren. Die Tabellen zeigen „x/y erledigt“. Zuordnen und Abhaken dürfen ab Stufe 4 (Hohe Kammer).
 
+## TW-Nummer und Kontonamen
+
+- Jede Wache hat eine **TW-Nummer** (z. B. `TW-0042`), eindeutig. Neue Einträge bekommen automatisch die nächste freie Nummer; ab Stufe 4 ist sie im Wachen-Register änderbar. Sie steht überall vorn (Wachen-Register, Fortbildungen, Personal).
+- Die **echten Kontonamen** (Benutzername und Anzeigename) sehen nur Tempelwachen Leitung, Ordens Leitung, Owner und Mace Windu. Für alle anderen ersetzt der Server den Namen in jeder Antwort durch die TW-Nummer, auch im Protokoll und in älteren Einträgen. Die eigene Anmeldung und das eigene Profil zeigen weiterhin den eigenen Namen.
+- Die Grenze steht als `NAME_LEVEL` in `server.js`.
+
 ## Rechtestufen
 
 | Stufe | Darf |
@@ -81,8 +87,8 @@ Jedes Token ist signiert (HMAC-SHA256), nur für diese Seite, kurz gültig und n
 | 1 Anwärter | lesen |
 | 2 Tempelwache | Akten und Personen anlegen und bearbeiten |
 | 3 Erfahrene Tempelwache | wie Tempelwache, keine zusätzlichen Rechte |
-| 4 Hohe Kammer | + Wachen, Fortbildungen, Ankündigungen und Regelwerk verwalten, Einträge löschen |
-| 5 Tempelwachen Leitung | + Personal und Protokoll |
+| 4 Hohe Kammer | + Wachen, Fortbildungen, Ankündigungen und Regelwerk verwalten, Einträge löschen, Personal und Protokoll (gleiche Rechte wie die Tempelwachen Leitung, aber nur mit TW-Nummern, ohne Kontonamen) |
+| 5 Tempelwachen Leitung | wie Hohe Kammer, sieht zusätzlich die echten Kontonamen |
 | 6 Ordens Leitung | kann alles, auch die Seiteneinstellungen |
 | Owner | über der Ordens Leitung; nicht einstellbar, Konto nicht löschbar oder sperrbar |
 | Mace Windu | über dem Owner, nicht einstellbar, **unantastbar** (kann von niemandem geändert, gesperrt oder gelöscht werden) |

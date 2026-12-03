@@ -28,6 +28,8 @@ const HUB_URL = (process.env.HUB_URL || '').replace(/\/+$/, '');
 // 1–6 sind im Personal einstellbar, 7 = Owner, 8 = Mace Windu (unantastbar, über allem)
 const LEVELS = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Tempelwachen Leitung', 6: 'Ordens Leitung', 7: 'Owner', 8: 'Mace Windu' };
 const ASSIGNABLE = [1, 2, 3, 4, 5, 6];
+const MANAGE_LEVEL = 4; // Hohe Kammer: gleiche Rechte wie die Tempelwachen Leitung (Personal, Protokoll)
+const NAME_LEVEL = 5; // ab hier werden echte Kontonamen gezeigt (Tempelwachen Leitung und darüber), alle anderen sehen nur die TW-Nummer
 const ORDEN_LEVEL = 6; // Ordens Leitung: kann alles, steht unter Owner und Mace Windu
 const OWNER_LEVEL = 7;
 const MACE_LEVEL = 8;
@@ -73,7 +75,7 @@ const COLS = {
   wachen: {
     perm: { create: 4, update: 4, del: 4 },
     fields: {
-      name: { max: 120, req: true }, rang: { enum: E.wachenRang }, abzeichen: { max: 30 },
+      name: { max: 120, req: true }, rang: { enum: E.wachenRang }, twNummer: { max: 20 },
       status: { enum: E.wachenStatus }, einheit: { max: 120 }, eintritt: { date: true }, notizen: { max: 5000 },
     },
   },
@@ -247,7 +249,7 @@ function syncWache(u) {
   let w = db.wachen.find((x) => x.userId === u.id);
   if (!w) {
     w = {
-      id: crypto.randomUUID(), userId: u.id, name: u.displayName, rang: RANG_BY_LEVEL[u.level], abzeichen: '',
+      id: crypto.randomUUID(), userId: u.id, name: u.displayName, rang: RANG_BY_LEVEL[u.level], twNummer: nextTw(),
       status: 'Im Dienst', einheit: '', eintritt: String(u.created || new Date().toISOString()).slice(0, 10), notizen: '',
       created: new Date().toISOString(), createdBy: 'Automatisch (Personal)',
     };
@@ -255,6 +257,8 @@ function syncWache(u) {
   }
   w.name = u.displayName;
   w.rang = RANG_BY_LEVEL[u.level];
+  if (!w.twNummer) w.twNummer = nextTw();
+  w.aliases = [...new Set([...(w.aliases || []), u.username, u.displayName])].slice(-12);
   if (!usable(u) && w.status !== 'Suspendiert') { w.status = 'Suspendiert'; w.autoSuspended = true; }
   else if (usable(u) && w.autoSuspended) { w.status = 'Im Dienst'; delete w.autoSuspended; }
   return w;
@@ -265,6 +269,42 @@ function unlinkWache(u) {
   w.userId = '';
   w.status = 'Außer Dienst';
   delete w.autoSuspended;
+}
+/* TW-Nummer: die Kennung einer Wache, wird überall zuerst gezeigt. Format TW-0001 (Buchstaben/Zahlen), eindeutig. */
+function normTw(v) {
+  const t = String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, '');
+  if (!t) return '';
+  const m = t.match(/^(?:TW-?)?([A-Z0-9]{1,12})$/);
+  return m && m[1] !== 'TW' ? 'TW-' + m[1] : null;
+}
+const twTaken = (tw, exceptId) => db.wachen.some((w) => w.id !== exceptId && String(w.twNummer || '').toUpperCase() === tw);
+function nextTw() {
+  let max = 0;
+  for (const w of db.wachen) { const m = /^TW-(\d+)$/.exec(w.twNummer || ''); if (m) max = Math.max(max, Number(m[1])); }
+  let n = max + 1, tw;
+  do { tw = 'TW-' + String(n++).padStart(4, '0'); } while (twTaken(tw));
+  return tw;
+}
+/* Echte Kontonamen sehen nur Stufe >= NAME_LEVEL. Für alle anderen wird jeder Kontoname (Benutzername, Anzeigename,
+   frühere Namen) in allen Antworten durch die TW-Nummer ersetzt, auch in Protokoll und Freitexten. */
+const escRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function redactor(viewer) {
+  if (viewer.level >= NAME_LEVEL) return (x) => x;
+  const m = new Map();
+  for (const w of db.wachen) {
+    if (!w.aliases || !w.aliases.length || !w.twNummer) continue;
+    for (const n of [...w.aliases, w.name]) if (n && String(n).length >= 2) m.set(String(n).toLowerCase(), w.twNummer);
+  }
+  if (!m.size) return (x) => x;
+  const re = new RegExp('(?<![\\p{L}\\p{N}])(' + [...m.keys()].sort((a, b) => b.length - a.length).map(escRe).join('|') + ')(?![\\p{L}\\p{N}])', 'giu');
+  const walk = (v) => (typeof v === 'string' ? v.replace(re, (t) => m.get(t.toLowerCase()) || t)
+    : Array.isArray(v) ? v.map(walk) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)])) : v);
+  return walk;
+}
+const noAliases = (w) => { const { aliases, ...r } = w; return r; };
+function outCol(viewer, col, data) {
+  const d = col === 'wachen' ? (Array.isArray(data) ? data.map(noAliases) : noAliases(data)) : data;
+  return redactor(viewer)(d);
 }
 const linkedAccount = (w) => (w.userId ? db.users.find((u) => u.id === w.userId) : null);
 
@@ -322,7 +362,7 @@ function init() {
   db.users = Array.isArray(db.users) ? db.users : [];
   db.log = Array.isArray(db.log) ? db.log : [];
   db.counters = db.counters || { akten: 0 };
-  const from = existing ? (db.version || 1) : 5;
+  const from = existing ? (db.version || 1) : 6;
   // Hinweis: Die Schritte bis Version 3 rechnen noch mit den damaligen Nummern (Owner 6, Mace Windu 7);
   // der letzte Schritt (Version 4) schiebt Owner und Mace Windu für die neue Stufe "Ordens Leitung" um eins nach oben.
   if (from < 2) {
@@ -344,7 +384,17 @@ function init() {
     // Rang "Jünger" heißt jetzt "Jüngling"
     for (const p of db.personen) if (p.rang === 'Jünger') p.rang = 'Jüngling';
   }
-  db.version = 5;
+  if (from < 6) {
+    // TW-Nummer statt Abzeichen-Nr.: gültige, eindeutige Abzeichen werden übernommen, alle anderen bekommen automatisch eine
+    for (const w of db.wachen) {
+      const n = normTw(w.abzeichen);
+      w.twNummer = n && !twTaken(n, w.id) ? n : '';
+      delete w.abzeichen;
+      if (w.createdBy === 'Automatisch (Personal)' && !w.userId && !w.aliases) w.aliases = [w.name]; // Konto wurde schon gelöscht
+    }
+    for (const w of db.wachen) if (!w.twNummer) w.twNummer = nextTw();
+  }
+  db.version = 6;
   ensureOwner();
   ensureUntouchable();
   for (const u of db.users) syncWache(u); // Personal ins Wachen-Register übernehmen
@@ -402,19 +452,21 @@ function permsFor(level) {
   for (const [c, def] of Object.entries(COLS)) {
     perms[c] = { create: level >= def.perm.create, update: level >= def.perm.update, del: level >= def.perm.del };
   }
-  perms.manageUsers = level >= 5;
+  perms.manageUsers = level >= MANAGE_LEVEL;
+  perms.seeNames = level >= NAME_LEVEL;
   perms.editSettings = level >= ORDEN_LEVEL; // Ordens Leitung kann alles, auch die Seiteneinstellungen
   return perms;
 }
 function mePayload(u) {
   return {
     id: u.id, username: u.username, displayName: u.displayName, level: u.level, label: LEVELS[u.level], hub: !!u.hub, mustChange: !!u.mustChange,
-    hubUrl: HUB_URL, perms: permsFor(u.level), enums: E, levels: LEVELS, settings: db.settings,
+    tw: (db.wachen.find((w) => w.userId === u.id) || {}).twNummer || '', hubUrl: HUB_URL, perms: permsFor(u.level), enums: E, levels: LEVELS, settings: db.settings,
   };
 }
 function publicUser(u) {
   return {
     id: u.id, username: u.username, displayName: u.displayName, level: u.level, label: LEVELS[u.level], active: u.active, hub: !!u.hub,
+    tw: (db.wachen.find((w) => w.userId === u.id) || {}).twNummer || '',
     hubBlocked: !!u.hubBlocked, mustChange: !!u.mustChange, created: u.created, lastLogin: u.lastLogin,
   };
 }
@@ -637,15 +689,16 @@ async function handleApi(req, res, url) {
   }
 
   if (seg[0] === 'log' && method === 'GET') {
-    if (user.level < 5) return send(res, 403, { error: 'Keine Berechtigung' });
-    return send(res, 200, db.log.slice(0, 200));
+    if (user.level < MANAGE_LEVEL) return send(res, 403, { error: 'Keine Berechtigung' });
+    return send(res, 200, redactor(user)(db.log.slice(0, 200)));
   }
 
   // --- Benutzerverwaltung (Personal) ---
   if (seg[0] === 'users') {
-    if (user.level < 5) return send(res, 403, { error: 'Keine Berechtigung' });
+    if (user.level < MANAGE_LEVEL) return send(res, 403, { error: 'Keine Berechtigung' });
     const id = seg[1];
-    if (method === 'GET' && !id) return send(res, 200, db.users.map(publicUser));
+    const R = redactor(user);
+    if (method === 'GET' && !id) return send(res, 200, R(db.users.map(publicUser)));
 
     // Einstellbar sind nur die Stufen 1–6, und nur unterhalb der eigenen Stufe.
     const assignable = (lv) => ASSIGNABLE.includes(lv) && lv < user.level;
@@ -666,7 +719,7 @@ async function handleApi(req, res, url) {
       syncWache(nu);
       logAct(user, `Konto angelegt: ${username} (${LEVELS[level]}), Wachen-Register aktualisiert`);
       save();
-      return send(res, 201, publicUser(nu));
+      return send(res, 201, R(publicUser(nu)));
     }
 
     const target = db.users.find((x) => x.id === id);
@@ -685,7 +738,7 @@ async function handleApi(req, res, url) {
         return send(res, 400, { error: 'Das Owner-Konto kann nicht herabgestuft oder gesperrt werden' });
       }
       if (b.password && target.hub) return send(res, 400, { error: 'Dieses Konto wird im Hub verwaltet. Das Passwort bitte dort zurücksetzen.' });
-      if (b.displayName !== undefined) {
+      if (b.displayName !== undefined && user.level >= NAME_LEVEL) { // wer die Namen nicht sieht, darf sie auch nicht ändern
         const dn = String(b.displayName).trim().slice(0, 60);
         if (target.hub) { if (dn && dn !== target.displayName) return send(res, 400, { error: 'Der Name dieses Kontos wird im Hub verwaltet' }); }
         else target.displayName = dn || target.displayName;
@@ -706,7 +759,7 @@ async function handleApi(req, res, url) {
       syncWache(target);
       logAct(user, `Konto geändert: ${target.username}`);
       save();
-      return send(res, 200, publicUser(target));
+      return send(res, 200, R(publicUser(target)));
     }
 
     if (method === 'DELETE') {
@@ -730,13 +783,19 @@ async function handleApi(req, res, url) {
     const def = COLS[col];
     const id = seg[1];
 
-    if (method === 'GET' && !id) return send(res, 200, db[col]);
+    if (method === 'GET' && !id) return send(res, 200, outCol(user, col, db[col]));
 
     if (method === 'POST' && !id) {
       if (user.level < def.perm.create) return send(res, 403, { error: 'Keine Berechtigung' });
       const r = validate(col, await readBody(req));
       if (r.error) return send(res, 400, { error: r.error });
       const rec = r.value;
+      if (col === 'wachen') {
+        const n = normTw(rec.twNummer);
+        if (n === null) return send(res, 400, { error: 'Ungültige TW-Nummer (z. B. TW-0042)' });
+        if (n && twTaken(n)) return send(res, 400, { error: 'Diese TW-Nummer ist bereits vergeben' });
+        rec.twNummer = n || nextTw();
+      }
       if (col === 'akten') {
         const p = db.personen.find((x) => x.id === rec.personId);
         if (p) rec.personName = p.name; else rec.personId = '';
@@ -752,7 +811,7 @@ async function handleApi(req, res, url) {
       db[col].push(rec);
       logAct(user, `${col}: neu angelegt – ${rec.aktenzeichen || rec.titel || rec.name || rec.nummer}`);
       save();
-      return send(res, 201, rec);
+      return send(res, 201, outCol(user, col, rec));
     }
 
     const rec = db[col].find((x) => x.id === id);
@@ -785,13 +844,21 @@ async function handleApi(req, res, url) {
       rec.updatedBy = user.displayName;
       logAct(user, `Fortbildung „${rec.titel}“: ${w.name} – ${{ add: 'zugeordnet', remove: 'entfernt', erledigt: 'als erledigt markiert', zurueck: 'Erledigt zurückgesetzt' }[a]}`);
       save();
-      return send(res, 200, rec);
+      return send(res, 200, outCol(user, col, rec));
     }
 
     if (method === 'PUT') {
       if (user.level < def.perm.update) return send(res, 403, { error: 'Keine Berechtigung' });
-      const r = validate(col, { ...rec, ...(await readBody(req)) });
+      const body = await readBody(req);
+      if (col === 'wachen' && user.level < NAME_LEVEL && rec.aliases && rec.aliases.length) body.name = rec.name; // Name bleibt unberührt, wenn er nicht sichtbar ist
+      const r = validate(col, { ...rec, ...body });
       if (r.error) return send(res, 400, { error: r.error });
+      if (col === 'wachen') {
+        const n = normTw(r.value.twNummer);
+        if (n === null) return send(res, 400, { error: 'Ungültige TW-Nummer (z. B. TW-0042)' });
+        if (n && twTaken(n, rec.id)) return send(res, 400, { error: 'Diese TW-Nummer ist bereits vergeben' });
+        r.value.twNummer = n || rec.twNummer || nextTw();
+      }
       Object.assign(rec, r.value);
       if (col === 'wachen') {
         // Name und Rang verknüpfter Wachen folgen dem Konto im Personal
@@ -811,7 +878,7 @@ async function handleApi(req, res, url) {
       rec.updatedBy = user.displayName;
       logAct(user, `${col}: bearbeitet – ${rec.aktenzeichen || rec.titel || rec.name || rec.nummer}`);
       save();
-      return send(res, 200, rec);
+      return send(res, 200, outCol(user, col, rec));
     }
 
     if (method === 'DELETE') {

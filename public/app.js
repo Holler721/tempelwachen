@@ -141,7 +141,10 @@ async function loadAll() {
 async function reload(view) { await loadAll(); renderView(view); }
 const can = (col, what) => !!state.me?.perms?.[col]?.[what];
 const personName = (id) => state.data.personen.find((p) => p.id === id)?.name;
-const wachenName = (id) => state.data.wachen.find((w) => w.id === id)?.name;
+// TW-Nummer steht überall vorn; der Name folgt nur, wenn er sichtbar ist (echte Kontonamen sieht nur die Tempelwachen Leitung aufwärts)
+const wLabel = (w) => (w.twNummer ? w.twNummer + (w.name && w.name !== w.twNummer ? ' · ' + w.name : '') : w.name);
+const wSort = (a, b) => String(a.twNummer || '').localeCompare(String(b.twNummer || ''), 'de', { numeric: true }) || a.name.localeCompare(b.name, 'de');
+const wachenName = (id) => { const w = state.data.wachen.find((x) => x.id === id); return w ? wLabel(w) : undefined; };
 
 /* ---------- Tabellen-Baustein ---------- */
 function table(cols, rows, onRow, emptyText) {
@@ -373,7 +376,7 @@ function wachenFields(w) {
   return [
     { name: 'name', label: linked ? 'Name (automatisch aus Personal)' : 'Name', required: true, full: true, disabled: linked },
     { name: 'rang', label: linked ? 'Rang (automatisch aus Personal)' : 'Rang', type: 'select', options: E.wachenRang, disabled: linked },
-    { name: 'abzeichen', label: 'Abzeichen-Nr.' }, { name: 'status', label: 'Status', type: 'select', options: E.wachenStatus },
+    { name: 'twNummer', label: 'TW-Nummer (leer lassen = automatisch)' }, { name: 'status', label: 'Status', type: 'select', options: E.wachenStatus },
     { name: 'einheit', label: 'Einheit / Posten' }, { name: 'eintritt', label: 'Eintrittsdatum', type: 'date' },
     { name: 'notizen', label: 'Notizen', type: 'textarea', full: true },
   ];
@@ -423,20 +426,20 @@ function openWache(w) {
     canEdit && avail.length ? addPicker('+ Fortbildung hinzufügen', [{ v: '', l: '— Fortbildung wählen —' }, ...avail.map((f) => ({ v: f.id, l: `${f.titel} (${fmtDate(f.datum)})` }))],
       (fid) => ftAction(fid, w.id, 'add', null, reopen)) : null);
 
-  openModal(w.name, h('div', null,
-    detail([['Rang', w.rang], ['Abzeichen', w.abzeichen], ['Status', badge(w.status)], ['Einheit', w.einheit], ['Eintritt', fmtDate(w.eintritt)], ['Notizen', w.notizen],
+  openModal(wLabel(w), h('div', null,
+    detail([['TW-Nummer', w.twNummer], ['Rang', w.rang], ['Status', badge(w.status)], ['Einheit', w.einheit], ['Eintritt', fmtDate(w.eintritt)], ['Notizen', w.notizen],
       w.userId ? ['Konto', 'Verknüpft mit dem Personal. Name und Rang werden automatisch übernommen.'] : null]),
     trainings, h('div', { style: 'margin-top:14px' }, metaLine(w))),
-  [w.userId ? null : delBtn('wachen', w, w.name, 'wachen'),
+  [w.userId ? null : delBtn('wachen', w, wLabel(w), 'wachen'),
     editBtn('wachen', () => formModal({ title: 'Wache bearbeiten', fields: wachenFields(w), values: w,
       onSubmit: async (v) => { await api('PUT', '/api/wachen/' + w.id, v); toast('Wache gespeichert'); await reload('wachen'); } }))]);
 }
 VIEWS.wachen = () => {
   const holder = h('div');
   const draw = (q = '', st = '') => {
-    const rows = state.data.wachen.filter((w) => (!st || w.status === st) && matches(w, q, ['name', 'rang', 'abzeichen', 'einheit'])).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    const rows = state.data.wachen.filter((w) => (!st || w.status === st) && matches(w, q, ['twNummer', 'name', 'rang', 'einheit'])).sort(wSort);
     holder.replaceChildren(table([
-      { label: 'Abzeichen', cls: 'mono', get: (w) => w.abzeichen || '–' }, { label: 'Name', get: (w) => w.name }, { label: 'Rang', get: (w) => w.rang },
+      { label: 'TW-Nummer', cls: 'mono', get: (w) => w.twNummer || '–' }, { label: 'Name', get: (w) => (w.name === w.twNummer ? '–' : w.name) }, { label: 'Rang', get: (w) => w.rang },
       { label: 'Einheit', get: (w) => w.einheit }, { label: 'Status', get: (w) => badge(w.status) }, { label: 'Eintritt', get: (w) => fmtDate(w.eintritt) },
       { label: 'Fortbildungen', get: (w) => { const s = trainStats(w.id); return s.total ? `${s.done}/${s.total} erledigt` : '–'; } },
     ], rows, openWache, 'Keine Wachen gefunden.'));
@@ -458,26 +461,26 @@ function fortFields() {
     { name: 'datum', label: 'Datum', type: 'date', default: today() }, { name: 'ort', label: 'Ort' },
     { name: 'status', label: 'Status', type: 'select', options: state.me.enums.fortStatus },
     { name: 'beschreibung', label: 'Inhalt / Beschreibung', type: 'textarea', full: true },
-    { name: 'teilnehmer', label: 'Teilnehmer (aus Wachen-Register)', type: 'checks', full: true, options: state.data.wachen.map((w) => ({ v: w.id, l: w.name })) },
+    { name: 'teilnehmer', label: 'Teilnehmer (aus Wachen-Register)', type: 'checks', full: true, options: [...state.data.wachen].sort(wSort).map((w) => ({ v: w.id, l: wLabel(w) })) },
   ];
 }
 function openFort(f) {
   const reopen = () => { const x = state.data.fortbildungen.find((y) => y.id === f.id); if (x) openFort(x); else closeModal(); };
   const canEdit = can('fortbildungen', 'update');
-  const members = (f.teilnehmer || []).map((id) => state.data.wachen.find((w) => w.id === id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const members = (f.teilnehmer || []).map((id) => state.data.wachen.find((w) => w.id === id)).filter(Boolean).sort(wSort);
   const doneCount = members.filter((w) => isDone(f, w.id)).length;
   const avail = state.data.wachen.filter((w) => !(f.teilnehmer || []).includes(w.id));
   openModal(f.titel, h('div', null,
     detail([['Status', badge(f.status)], ['Datum', fmtDate(f.datum)], ['Ausbilder', f.ausbilder], ['Ort', f.ort], ['Inhalt', f.beschreibung]]),
     h('h3', { class: 'sub' }, `Teilnehmer (${doneCount} von ${members.length} erledigt)`),
     members.length ? table([
-      { label: 'Wache', get: (w) => w.name }, { label: 'Rang', get: (w) => w.rang }, { label: 'Stand', get: (w) => doneBadge(f, w.id) },
+      { label: 'Wache', get: (w) => wLabel(w) }, { label: 'Rang', get: (w) => w.rang }, { label: 'Stand', get: (w) => doneBadge(f, w.id) },
       canEdit ? { label: '', get: (w) => h('div', { class: 'actions' },
         isDone(f, w.id) ? h('button', { class: 'btn ghost sm', onclick: () => ftAction(f.id, w.id, 'zurueck', null, reopen) }, 'Zurücksetzen')
           : h('button', { class: 'btn sm', onclick: () => markDone(f.id, w.id, reopen) }, 'Erledigt'),
         h('button', { class: 'btn danger sm', onclick: () => ftAction(f.id, w.id, 'remove', null, reopen), title: 'Teilnehmer entfernen' }, '×')) } : null,
     ].filter(Boolean), members) : h('div', { class: 'muted' }, 'Noch keine Teilnehmer zugeordnet.'),
-    canEdit && avail.length ? addPicker('+ Wache hinzufügen', [{ v: '', l: '— Wache wählen —' }, ...avail.map((w) => ({ v: w.id, l: `${w.name} (${w.rang})` }))],
+    canEdit && avail.length ? addPicker('+ Wache hinzufügen', [{ v: '', l: '— Wache wählen —' }, ...avail.map((w) => ({ v: w.id, l: `${wLabel(w)} (${w.rang})` }))],
       (wid) => ftAction(f.id, wid, 'add', null, reopen)) : null,
     h('div', { style: 'margin-top:14px' }, metaLine(f))),
   [delBtn('fortbildungen', f, f.titel, 'fortbildungen'),
@@ -517,7 +520,9 @@ VIEWS.personal = () => {
     try {
       const users = await api('GET', '/api/users');
       holder.replaceChildren(table([
-        { label: 'Benutzer', get: (u) => u.username, cls: 'mono' }, { label: 'Anzeigename', get: (u) => u.displayName }, { label: 'Rechtestufe', get: (u) => u.label },
+        { label: 'TW-Nummer', get: (u) => u.tw || '–', cls: 'mono' },
+        ...(state.me.perms.seeNames ? [{ label: 'Benutzer', get: (u) => u.username, cls: 'mono' }, { label: 'Anzeigename', get: (u) => u.displayName }] : []),
+        { label: 'Rechtestufe', get: (u) => u.label },
         { label: 'Art', get: (u) => badge(u.hub ? 'Hub' : 'Lokal') },
         { label: 'Status', get: (u) => badge(!u.active ? 'Gesperrt' : u.hubBlocked ? 'Vom Hub gesperrt' : 'Aktiv') }, { label: 'Letzter Login', get: (u) => fmtTime(u.lastLogin) },
       ], users, (u) => openUser(u), 'Keine Konten.'));
@@ -534,14 +539,14 @@ VIEWS.personal = () => {
     formModal({
       title: 'Konto: ' + u.username, values: { displayName: u.displayName, level: String(u.level), active: u.active ? '1' : '0', password: '' },
       fields: [
-        { name: 'displayName', label: u.hub ? 'Anzeigename (kommt vom Hub)' : 'Anzeigename', full: true, disabled: u.hub },
+        ...(state.me.perms.seeNames ? [{ name: 'displayName', label: u.hub ? 'Anzeigename (kommt vom Hub)' : 'Anzeigename', full: true, disabled: u.hub }] : []),
         { name: 'level', label: 'Rechtestufe', type: 'select', options: locked ? [{ v: String(u.level), l: state.me.levels[u.level] }] : levelOpts },
         { name: 'active', label: 'Zugang', type: 'select', options: [{ v: '1', l: 'Aktiv' }, { v: '0', l: 'Gesperrt' }] },
         ...(u.hub ? [] : [{ name: 'password', label: 'Neues Startpasswort setzen (leer lassen = unverändert)', type: 'password', full: true }]),
       ],
       onSubmit: async (v) => {
         const body = { level: Number(v.level), active: v.active === '1' };
-        if (!u.hub) body.displayName = v.displayName;
+        if (!u.hub && state.me.perms.seeNames) body.displayName = v.displayName;
         if (v.password) body.password = v.password;
         await api('PUT', '/api/users/' + u.id, body); toast('Konto gespeichert'); await load();
       },
@@ -563,7 +568,7 @@ VIEWS.personal = () => {
   const legend = h('div', { class: 'card', style: 'margin-bottom:18px' }, h('h3', null, 'Rechtestufen'),
     h('ul', { class: 'list' },
       [['Anwärter', 'Nur lesen'], ['Tempelwache', 'Akten und Personen anlegen und bearbeiten'], ['Erfahrene Tempelwache', 'Wie Tempelwache, keine zusätzlichen Rechte'],
-        ['Hohe Kammer', '+ Wachen, Fortbildungen, Ankündigungen und Regelwerk verwalten, Einträge löschen'], ['Tempelwachen Leitung', '+ Personal und Protokoll'],
+        ['Hohe Kammer', '+ Wachen, Fortbildungen, Ankündigungen und Regelwerk verwalten, Einträge löschen, Personal und Protokoll (sieht nur TW-Nummern, keine Kontonamen)'], ['Tempelwachen Leitung', 'Gleiche Rechte wie Hohe Kammer, sieht zusätzlich die echten Kontonamen'],
         ['Ordens Leitung', 'Kann alles, auch Seiteneinstellungen'],
         ['Owner', 'Über der Ordens Leitung (nicht einstellbar)'], ['Mace Windu', 'Über allem, unantastbar (nicht einstellbar)']].map(([a, b]) => h('li', null, h('strong', null, a), h('span', { class: 'muted' }, b)))));
 
@@ -623,7 +628,7 @@ VIEWS.einstellungen = () => {
 const NAV = [
   { group: 'Allgemein', items: [['start', 'Start', '⌂']] },
   { group: 'Tempelwache', items: [['akten', 'Strafregister', '⚖'], ['regeln', 'Regelwerk der Jedi', '❖'], ['personen', 'Personenregister', '☰'], ['wachen', 'Wachen-Register', '⛨'], ['fortbildungen', 'Fortbildungen', '✦']] },
-  { group: 'Verwaltung', items: [['personal', 'Personal', '♜', 5], ['einstellungen', 'Einstellungen', '⚙']] },
+  { group: 'Verwaltung', items: [['personal', 'Personal', '♜', 4], ['einstellungen', 'Einstellungen', '⚙']] },
 ];
 
 function applyTheme() { document.documentElement.setAttribute('data-theme', localStorage.getItem('tw_theme') || 'crimson'); }
@@ -695,7 +700,7 @@ function render() {
   closeModal();
   if (!state.me) { app.replaceChildren(renderLogin()); return; }
   if (state.me.mustChange) { app.replaceChildren(renderForcedPassword()); return; }
-  if (currentView() === 'personal' && state.me.level < 5) { go('start'); return; }
+  if (currentView() === 'personal' && state.me.level < 4) { go('start'); return; }
   app.replaceChildren(renderShell());
   renderView();
 }
