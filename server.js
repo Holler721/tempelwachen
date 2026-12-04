@@ -26,16 +26,16 @@ const HUB_URL = (process.env.HUB_URL || '').replace(/\/+$/, '');
 /* Konstanten                                                          */
 /* ------------------------------------------------------------------ */
 // 1–6 sind im Personal einstellbar, 7 = Owner, 8 = Mace Windu (unantastbar, über allem)
-const LEVELS = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Tempelwachen Leitung', 6: 'Ordens Leitung', 7: 'Owner', 8: 'Mace Windu' };
+const LEVELS = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Ordens Leitung', 6: 'Tempelwachen Leitung', 7: 'Owner', 8: 'Mace Windu' };
 const ASSIGNABLE = [1, 2, 3, 4, 5, 6];
-const MANAGE_LEVEL = 4; // Hohe Kammer: gleiche Rechte wie die Tempelwachen Leitung (Personal, Protokoll)
-const NAME_LEVELS = [5, 7]; // echte Kontonamen sehen nur Tempelwachen Leitung (5) und der Owner (7); Hohe Kammer, Ordens Leitung und Mace Windu sehen nur TW-Nummern
+const MANAGE_LEVEL = 4; // ab Hohe Kammer: Personal und Protokoll
+const NAME_LEVELS = [6, 7]; // echte Kontonamen sehen nur Tempelwachen Leitung (6) und der Owner (7); Hohe Kammer, Ordens Leitung und Mace Windu sehen nur TW-Nummern
 const seesNames = (level) => NAME_LEVELS.includes(level);
-const ORDEN_LEVEL = 6; // Ordens Leitung: kann alles, steht unter Owner und Mace Windu
+const ORDEN_LEVEL = 5; // ab Ordens Leitung (und damit auch Tempelwachen Leitung darüber): alle Rechte, auch Seiteneinstellungen
 const OWNER_LEVEL = 7;
 const MACE_LEVEL = 8;
 const RESERVED = ['owner', 'mace windu']; // diese Namen gibt es auf allen Seiten nur lokal, der Hub übernimmt sie nie
-const RANG_BY_LEVEL = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Tempelwachen Leitung' };
+const RANG_BY_LEVEL = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 6: 'Tempelwachen Leitung' };
 
 const E = {
   aktenStatus: ['Offen', 'Festgenommen', 'In Haft', 'Verurteilt', 'Eingestellt', 'Entlassen'],
@@ -373,7 +373,7 @@ function init() {
   db.users = Array.isArray(db.users) ? db.users : [];
   db.log = Array.isArray(db.log) ? db.log : [];
   db.counters = db.counters || { akten: 0 };
-  const from = existing ? (db.version || 1) : 6;
+  const from = existing ? (db.version || 1) : 7;
   // Hinweis: Die Schritte bis Version 3 rechnen noch mit den damaligen Nummern (Owner 6, Mace Windu 7);
   // der letzte Schritt (Version 4) schiebt Owner und Mace Windu für die neue Stufe "Ordens Leitung" um eins nach oben.
   if (from < 2) {
@@ -405,7 +405,11 @@ function init() {
     }
     for (const w of db.wachen) if (!w.twNummer) w.twNummer = nextTw();
   }
-  db.version = 6;
+  if (from < 7) {
+    // Tempelwachen Leitung steht jetzt über der Ordens Leitung: Stufen 5 und 6 tauschen
+    for (const u of db.users) { if (u.level === 5) u.level = 6; else if (u.level === 6) u.level = 5; }
+  }
+  db.version = 7;
   ensureOwner();
   ensureUntouchable();
   for (const u of db.users) syncWache(u); // Personal ins Wachen-Register übernehmen
@@ -465,7 +469,7 @@ function permsFor(level) {
   }
   perms.manageUsers = level >= MANAGE_LEVEL;
   perms.seeNames = seesNames(level);
-  perms.editSettings = level >= ORDEN_LEVEL; // Ordens Leitung kann alles, auch die Seiteneinstellungen
+  perms.editSettings = level >= ORDEN_LEVEL; // Ordens Leitung und Tempelwachen Leitung können alles
   return perms;
 }
 function mePayload(u) {
@@ -689,7 +693,7 @@ async function handleApi(req, res, url) {
   }
 
   if (seg[0] === 'settings' && method === 'PUT') {
-    if (user.level < ORDEN_LEVEL) return send(res, 403, { error: 'Nur die Ordens Leitung darf das ändern' });
+    if (user.level < ORDEN_LEVEL) return send(res, 403, { error: 'Nur die Tempelwachen Leitung und die Ordens Leitung dürfen das ändern' });
     const b = await readBody(req);
     db.settings.name = String(b.name || '').trim().slice(0, 60) || 'Tempelwache';
     db.settings.untertitel = String(b.untertitel || '').trim().slice(0, 120);

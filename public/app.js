@@ -517,7 +517,7 @@ VIEWS.fortbildungen = () => {
 VIEWS.personal = () => {
   const holder = h('div');
   const logHolder = h('div');
-  // einstellbar sind nur die Stufen 1–6 (bis Ordens Leitung) und nur unterhalb der eigenen Stufe; 7 = Owner, 8 = Mace Windu
+  // einstellbar sind nur die Stufen 1–6 (bis Tempelwachen Leitung) und nur unterhalb der eigenen Stufe; 7 = Owner, 8 = Mace Windu
   const levelOpts = Object.entries(state.me.levels).filter(([k]) => Number(k) <= 6 && Number(k) < state.me.level).map(([k, l]) => ({ v: k, l }));
   const mayTouch = (u) => u.level < 8 && (u.id === state.me.id || u.level < state.me.level);
 
@@ -573,9 +573,10 @@ VIEWS.personal = () => {
   const legend = h('div', { class: 'card', style: 'margin-bottom:18px' }, h('h3', null, 'Rechtestufen'),
     h('ul', { class: 'list' },
       [['Anwärter', 'Nur lesen'], ['Tempelwache', 'Akten und Personen anlegen und bearbeiten'], ['Erfahrene Tempelwache', 'Wie Tempelwache, keine zusätzlichen Rechte'],
-        ['Hohe Kammer', '+ Wachen, Fortbildungen, Ankündigungen und Regelwerk verwalten, Einträge löschen, Personal und Protokoll (sieht nur TW-Nummern, keine Kontonamen)'], ['Tempelwachen Leitung', 'Gleiche Rechte wie Hohe Kammer, sieht zusätzlich die echten Kontonamen'],
-        ['Ordens Leitung', 'Kann alles, auch Seiteneinstellungen'],
-        ['Owner', 'Über der Ordens Leitung (nicht einstellbar)'], ['Mace Windu', 'Über allem, unantastbar (nicht einstellbar)']].map(([a, b]) => h('li', null, h('strong', null, a), h('span', { class: 'muted' }, b)))));
+        ['Hohe Kammer', '+ Wachen, Fortbildungen, Ankündigungen und Regelwerk verwalten, Einträge löschen, Personal und Protokoll (sieht nur TW-Nummern, keine Kontonamen)'],
+        ['Ordens Leitung', 'Kann alles, auch Seiteneinstellungen (keine TW-Nummer, sieht keine Kontonamen)'],
+        ['Tempelwachen Leitung', 'Kann alles, steht über der Ordens Leitung und sieht als Einzige (neben dem Owner) die echten Kontonamen'],
+        ['Owner', 'Über der Tempelwachen Leitung (nicht einstellbar)'], ['Mace Windu', 'Über allem, unantastbar (nicht einstellbar)']].map(([a, b]) => h('li', null, h('strong', null, a), h('span', { class: 'muted' }, b)))));
 
   load();
   return h('div', null,
