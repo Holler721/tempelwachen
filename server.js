@@ -521,9 +521,23 @@ function hubPage(res, status, title, text, go) {
     (go ? '<noscript><meta http-equiv="refresh" content="0;url=/"></noscript><script src="/weiter.js"></script>' : '') +
     '<style>body{background:#0b0809;color:#ece3d6;font-family:Georgia,serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px;text-align:center}main{max-width:420px}a{color:#c9a45c}h1{color:#e6c982}</style>' +
     '</head><body><main><h1>' + esc(title) + '</h1><p>' + esc(text) + '</p>' +
-    (!go && HUB_URL ? '<p><a href="' + esc(HUB_URL) + '">Zurück zum Hub</a></p>' : '') + '</main></body></html>');
+    (!go && HUB_URL ? '<p><a href="' + esc(HUB_URL) + '">Zurück zum Hub</a></p><p><a href="/?local=1">Mit lokalem Konto anmelden</a></p>' : '') + '</main></body></html>');
 }
 
+/* Automatische Anmeldung: Ohne Sitzung geht die Seite kurz zum Hub; ist man dort angemeldet, kommt man mit dem Hub-Konto zurück.
+   HUB_AUTO=0 schaltet das ab. /?local=1 = lokale Anmeldung (merkt sich das), /?hub=1 = wieder per Hub anmelden. Nach "Abmelden" wird nicht automatisch angemeldet. */
+function hubAutoOn() { return !!HUB_SECRET && /^https?:\/\//i.test(HUB_URL) && process.env.HUB_AUTO !== '0'; }
+function hubOffCookie(req, on) { return 'hub_off=' + (on ? '1' : '') + '; Path=/; SameSite=Lax; Max-Age=' + (on ? Math.floor(SESSION_MS / 1000) : 0) + (isHttps(req) ? '; Secure' : ''); }
+function addCookie(res, c) { const cur = res.getHeader('Set-Cookie'); res.setHeader('Set-Cookie', cur ? [].concat(cur, c) : c); }
+function hubAutoRedirect(req, res, url) {
+  if (req.method !== 'GET' || !hubAutoOn()) return false;
+  const q = url.searchParams, off = /(?:^|;\s*)hub_off=1/.test(req.headers.cookie || '');
+  if (q.has('local')) { addCookie(res, hubOffCookie(req, true)); return false; }
+  if (getUser(req) || (off && !q.has('hub'))) return false;
+  res.writeHead(302, { Location: HUB_URL + '/go/' + HUB_AUD, 'Cache-Control': 'no-store' });
+  res.end();
+  return true;
+}
 // GET /api/sso?t=… : Einmal-Anmeldung vom Hub
 function hubHandle(req, res, url) {
   const t = hubVerify(url.searchParams.get('t'), 'sso');
@@ -532,7 +546,7 @@ function hubHandle(req, res, url) {
   try { display = cleanDisplay(t.d); } catch { return hubPage(res, 400, 'Anmeldung abgelehnt', 'Der Kontoname vom Hub ist hier nicht zulässig.'); }
   const key = userKey(display);
   let u = findByKey(key);
-  if ((u && !u.hub) || (!u && isReserved(key))) return hubPage(res, 403, 'Anmeldung abgelehnt', 'Unter diesem Namen gibt es hier bereits ein eigenes Konto. Bitte melde dich mit diesem direkt an.');
+  if ((u && !u.hub && !(t.un && u.untouchable)) || (!u && isReserved(key))) return hubPage(res, 403, 'Anmeldung abgelehnt', 'Unter diesem Namen gibt es hier bereits ein eigenes Konto. Bitte melde dich mit diesem direkt an.');
   if (u && !u.active) return hubPage(res, 403, 'Konto gesperrt', 'Dieses Konto wurde hier gesperrt. Bitte wende dich an die Leitung.');
   if (!u) {
     u = { id: crypto.randomUUID(), username: display, displayName: display, level: 1, active: true, hub: true, hash: '!', created: new Date().toISOString(), lastLogin: null };
@@ -544,6 +558,7 @@ function hubHandle(req, res, url) {
   logAct(u, 'Anmeldung über Hub');
   save();
   startSession(res, req, u);
+  if (hubAutoOn()) addCookie(res, hubOffCookie(req, false));
   return hubPage(res, 200, 'Anmeldung …', 'Du wirst weitergeleitet.', true);
 }
 // POST /api/hub/revoke : Zugang entzogen -> Konto sofort sperren, Sitzungen beenden
@@ -658,6 +673,7 @@ async function handleApi(req, res, url) {
   if (seg[0] === 'logout' && method === 'POST') {
     sessions.delete(parseCookies(req)[COOKIE]);
     setCookie(res, req, '', 0);
+    if (hubAutoOn()) addCookie(res, hubOffCookie(req, true));
     return send(res, 200, { ok: true });
   }
   if (seg[0] === 'me' && method === 'GET') return send(res, 200, mePayload(user));
@@ -926,6 +942,7 @@ const MIME = {
 function serveStatic(req, res, url) {
   let p = decodeURIComponent(url.pathname);
   if (p === '/') p = '/index.html';
+  if (p === '/index.html' && hubAutoRedirect(req, res, url)) return;
   const file = path.normalize(path.join(PUBLIC_DIR, p));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end('Verboten'); }
   fs.readFile(file, (err, buf) => {

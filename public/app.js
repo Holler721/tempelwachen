@@ -652,7 +652,7 @@ function renderLogin() {
   h('label', { class: 'f' }, h('span', null, 'Benutzername'), user), h('label', { class: 'f' }, h('span', null, 'Passwort'), pass), err,
   h('button', { class: 'btn', type: 'submit' }, 'Eintreten'));
   return h('div', { class: 'login' }, h('div', { class: 'box' }, svgEl(EMBLEM), h('h1', null, state.pub.name), h('p', { class: 'sub' }, state.pub.untertitel), form,
-    state.pub.hubUrl ? h('p', { style: 'margin:18px 0 0' }, h('a', { href: state.pub.hubUrl }, 'Anmeldung über den Jedi Hub')) : null));
+    state.pub.hubUrl ? h('p', { style: 'margin:18px 0 0' }, h('a', { href: '/?hub=1' }, 'Anmeldung über den Jedi Hub')) : null));
 }
 
 /* Startpasswort / Einmal-Passwort: erst ein eigenes Passwort wählen, dann geht es weiter */
