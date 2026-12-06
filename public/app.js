@@ -1,7 +1,7 @@
 'use strict';
 /* Tempelwache – Oberfläche (reines JavaScript, kein Framework) */
 
-const EMBLEM = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#0b0809" stroke="#c9a45c" stroke-width="2"/><circle cx="32" cy="32" r="25" fill="none" stroke="#7a0f15" stroke-width="1.5"/><path d="M32 9c-9 0-15 7-15 18v15c0 6 6 10 15 12 9-2 15-6 15-12V27C47 16 41 9 32 9z" fill="#b3171f" stroke="#c9a45c" stroke-width="1.5"/><path d="M25 23h14v5h-5v17h-4V28h-5z" fill="#0b0809"/><path d="M32 9v6" stroke="#c9a45c" stroke-width="2" stroke-linecap="round"/></svg>';
+const EMBLEM = '/emblem.png'; // Jedi-Emblem (vom Nutzer gestellt)
 
 const state = { me: null, data: {}, pub: { name: 'Tempelwache', untertitel: 'Wächter des Jedi-Tempels' } };
 
@@ -651,7 +651,7 @@ function renderLogin() {
   } },
   h('label', { class: 'f' }, h('span', null, 'Benutzername'), user), h('label', { class: 'f' }, h('span', null, 'Passwort'), pass), err,
   h('button', { class: 'btn', type: 'submit' }, 'Eintreten'));
-  return h('div', { class: 'login' }, h('div', { class: 'box' }, svgEl(EMBLEM), h('h1', null, state.pub.name), h('p', { class: 'sub' }, state.pub.untertitel), form,
+  return h('div', { class: 'login' }, h('div', { class: 'box' }, h('img', { class: 'emblem', src: EMBLEM, alt: '' }), h('h1', null, state.pub.name), h('p', { class: 'sub' }, state.pub.untertitel), form,
     state.pub.hubUrl ? h('p', { style: 'margin:18px 0 0' }, h('a', { href: '/?hub=1' }, 'Anmeldung über den Jedi Hub')) : null));
 }
 
@@ -672,7 +672,7 @@ function renderForcedPassword() {
   h('label', { class: 'f' }, h('span', null, 'Aktuelles Passwort (Startpasswort)'), old),
   h('label', { class: 'f' }, h('span', null, 'Neues Passwort (min. 8 Zeichen)'), n1),
   h('label', { class: 'f' }, h('span', null, 'Neues Passwort wiederholen'), n2), err, btn);
-  return h('div', { class: 'login' }, h('div', { class: 'box' }, svgEl(EMBLEM), h('h1', null, 'Eigenes Passwort'),
+  return h('div', { class: 'login' }, h('div', { class: 'box' }, h('img', { class: 'emblem', src: EMBLEM, alt: '' }), h('h1', null, 'Eigenes Passwort'),
     h('p', { class: 'sub' }, `Hallo ${state.me.displayName}, bitte wähle jetzt dein eigenes Passwort`), form,
     h('p', { style: 'margin:18px 0 0' }, h('a', { href: '#', onclick: async (e) => { e.preventDefault(); try { await api('POST', '/api/logout'); } catch { /* egal */ } state.me = null; render(); } }, 'Abmelden'))));
 }
@@ -680,7 +680,7 @@ function renderForcedPassword() {
 function renderShell() {
   const view = currentView();
   const side = h('aside', { class: 'sidebar', id: 'sidebar' },
-    h('div', { class: 'brand' }, svgEl(EMBLEM), h('div', null, h('div', { class: 't' }, state.me.settings.name), h('div', { class: 's' }, state.me.settings.untertitel))),
+    h('div', { class: 'brand' }, h('img', { class: 'emblem', src: EMBLEM, alt: '' }), h('div', null, h('div', { class: 't' }, state.me.settings.name), h('div', { class: 's' }, state.me.settings.untertitel))),
     h('nav', { class: 'nav' }, NAV.map((g) => {
       const items = g.items.filter((i) => !i[3] || state.me.level >= i[3]);
       return items.length ? [h('h4', null, g.group), items.map(([id, label, ic]) => h('a', { href: '#/' + id, class: id === view ? 'active' : null, onclick: () => side.classList.remove('open') }, h('span', { class: 'ic' }, ic), label))] : null;

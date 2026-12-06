@@ -188,3 +188,7 @@ h3.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .14em; colo
   .formgrid { grid-template-columns: 1fr; }
   .kv { grid-template-columns: 1fr; }
 }
+
+/* Jedi-Emblem (dunkelrot) auf heller, goldgerahmter Scheibe, damit es auf dem dunklen Design lesbar bleibt */
+img.emblem { display: block; width: 46px; height: 46px; flex: none; padding: 4px; box-sizing: border-box; border-radius: 50%; background: var(--text); border: 2px solid var(--gold); }
+.login .box img.emblem { width: 92px; height: 92px; padding: 9px; margin: 0 auto 14px; }
