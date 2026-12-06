@@ -26,12 +26,12 @@ const HUB_URL = (process.env.HUB_URL || '').replace(/\/+$/, '');
 /* Konstanten                                                          */
 /* ------------------------------------------------------------------ */
 // 1–6 sind im Personal einstellbar, 7 = Owner, 8 = Mace Windu (unantastbar, über allem)
-const LEVELS = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Ordensleitung', 6: 'Tempelwachen Leitung', 7: 'Owner', 8: 'Mace Windu' };
+const LEVELS = { 1: 'Anwärter', 2: 'Tempelwache', 3: 'Erfahrene Tempelwache', 4: 'Hohe Kammer', 5: 'Ratsmitglied', 6: 'Tempelwachen Leitung', 7: 'Owner', 8: 'Mace Windu' };
 const ASSIGNABLE = [1, 2, 3, 4, 5, 6];
 const MANAGE_LEVEL = 4; // ab Hohe Kammer: Personal und Protokoll
-const NAME_LEVELS = [6, 7]; // echte Kontonamen sehen nur Tempelwachen Leitung (6) und der Owner (7); Hohe Kammer, Ordensleitung und Mace Windu sehen nur TW-Nummern
+const NAME_LEVELS = [6, 7]; // echte Kontonamen sehen nur Tempelwachen Leitung (6) und der Owner (7); Hohe Kammer, Ratsmitglied und Mace Windu sehen nur TW-Nummern
 const seesNames = (level) => NAME_LEVELS.includes(level);
-const ORDEN_LEVEL = 5; // ab Ordensleitung (und damit auch Tempelwachen Leitung darüber): alle Rechte, auch Seiteneinstellungen
+const ORDEN_LEVEL = 5; // ab Ratsmitglied (und damit auch Tempelwachen Leitung darüber): alle Rechte, auch Seiteneinstellungen
 const OWNER_LEVEL = 7;
 const MACE_LEVEL = 8;
 const RESERVED = ['owner', 'mace windu']; // diese Namen gibt es auf allen Seiten nur lokal, der Hub übernimmt sie nie
@@ -248,8 +248,8 @@ setInterval(() => { const now = Date.now(); for (const [k, v] of fails) if (now 
 function syncWache(u) {
   if (!u) return null;
   if (!RANG_BY_LEVEL[u.level]) {
-    // Ordensleitung, Owner und Mace Windu stehen nicht im Register und haben keine TW-Nummer.
-    // Wird jemand zur Ordensleitung befördert, fällt sein Eintrag samt Zuordnungen weg.
+    // Ratsmitglied, Owner und Mace Windu stehen nicht im Register und haben keine TW-Nummer.
+    // Wird jemand zum Ratsmitglied befördert, fällt sein Eintrag samt Zuordnungen weg.
     const old = db.wachen.find((x) => x.userId === u.id);
     if (old) {
       db.wachen = db.wachen.filter((x) => x !== old);
@@ -375,7 +375,7 @@ function init() {
   db.counters = db.counters || { akten: 0 };
   const from = existing ? (db.version || 1) : 7;
   // Hinweis: Die Schritte bis Version 3 rechnen noch mit den damaligen Nummern (Owner 6, Mace Windu 7);
-  // der letzte Schritt (Version 4) schiebt Owner und Mace Windu für die neue Stufe "Ordensleitung" um eins nach oben.
+  // der letzte Schritt (Version 4) schiebt Owner und Mace Windu für die neue Stufe "Ratsmitglied" um eins nach oben.
   if (from < 2) {
     // Umstellung auf die neuen Stufen: alt 5 (Owner) -> 6, alt 4 (Kommandant) -> 5 (Leitung)
     for (const u of db.users) { if (u.level === 5) u.level = 6; else if (u.level === 4) u.level = 5; }
@@ -387,9 +387,9 @@ function init() {
     db.users = db.users.filter((u) => !(u.level >= 7 && userKey(u.username) !== 'mace windu'));
   }
   if (from < 4) {
-    // neue Stufe 6 "Ordensleitung": Owner 6 -> 7, Mace Windu 7 -> 8
+    // neue Stufe 6 "Ratsmitglied": Owner 6 -> 7, Mace Windu 7 -> 8
     for (const u of db.users) { if (u.level === 7) u.level = MACE_LEVEL; else if (u.level === 6) u.level = OWNER_LEVEL; }
-    for (const w of db.wachen) if (w.rang === 'Owner' || w.rang === 'Mace Windu') w.rang = 'Ordensleitung';
+    for (const w of db.wachen) if (w.rang === 'Owner' || w.rang === 'Mace Windu') w.rang = 'Ratsmitglied';
   }
   if (from < 5) {
     // Rang "Jünger" heißt jetzt "Jüngling"
@@ -406,7 +406,7 @@ function init() {
     for (const w of db.wachen) if (!w.twNummer) w.twNummer = nextTw();
   }
   if (from < 7) {
-    // Tempelwachen Leitung steht jetzt über der Ordensleitung: Stufen 5 und 6 tauschen
+    // Tempelwachen Leitung steht jetzt über dem Ratsmitglied: Stufen 5 und 6 tauschen
     for (const u of db.users) { if (u.level === 5) u.level = 6; else if (u.level === 6) u.level = 5; }
   }
   db.version = 7;
@@ -469,7 +469,7 @@ function permsFor(level) {
   }
   perms.manageUsers = level >= MANAGE_LEVEL;
   perms.seeNames = seesNames(level);
-  perms.editSettings = level >= ORDEN_LEVEL; // Ordensleitung und Tempelwachen Leitung können alles
+  perms.editSettings = level >= ORDEN_LEVEL; // Ratsmitglied und Tempelwachen Leitung können alles
   return perms;
 }
 function mePayload(u) {
@@ -709,7 +709,7 @@ async function handleApi(req, res, url) {
   }
 
   if (seg[0] === 'settings' && method === 'PUT') {
-    if (user.level < ORDEN_LEVEL) return send(res, 403, { error: 'Nur die Tempelwachen Leitung und die Ordensleitung dürfen das ändern' });
+    if (user.level < ORDEN_LEVEL) return send(res, 403, { error: 'Nur die Tempelwachen Leitung und das Ratsmitglied dürfen das ändern' });
     const b = await readBody(req);
     db.settings.name = String(b.name || '').trim().slice(0, 60) || 'Tempelwache';
     db.settings.untertitel = String(b.untertitel || '').trim().slice(0, 120);

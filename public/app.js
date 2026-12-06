@@ -574,8 +574,8 @@ VIEWS.personal = () => {
     h('ul', { class: 'list' },
       [['Anwärter', 'Nur lesen'], ['Tempelwache', 'Akten und Personen anlegen und bearbeiten'], ['Erfahrene Tempelwache', 'Wie Tempelwache, keine zusätzlichen Rechte'],
         ['Hohe Kammer', '+ Wachen, Fortbildungen, Ankündigungen und Regelwerk verwalten, Einträge löschen, Personal und Protokoll (sieht nur TW-Nummern, keine Kontonamen)'],
-        ['Ordensleitung', 'Kann alles, auch Seiteneinstellungen (keine TW-Nummer, sieht keine Kontonamen)'],
-        ['Tempelwachen Leitung', 'Kann alles, steht über der Ordensleitung und sieht als Einzige (neben dem Owner) die echten Kontonamen'],
+        ['Ratsmitglied', 'Kann alles, auch Seiteneinstellungen (keine TW-Nummer, sieht keine Kontonamen)'],
+        ['Tempelwachen Leitung', 'Kann alles, steht über dem Ratsmitglied und sieht als Einzige (neben dem Owner) die echten Kontonamen'],
         ['Owner', 'Über der Tempelwachen Leitung (nicht einstellbar)'], ['Mace Windu', 'Über allem, unantastbar (nicht einstellbar)']].map(([a, b]) => h('li', null, h('strong', null, a), h('span', { class: 'muted' }, b)))));
 
   load();

@@ -70,14 +70,14 @@ Jedes Token ist signiert (HMAC-SHA256), nur für diese Seite, kurz gültig und n
 
 ## Wachen-Register und Fortbildungen
 
-- Das Wachen-Register füllt sich automatisch aus dem Personal: Jedes Konto der Stufen 1–4 und Tempelwachen Leitung bekommt einen Eintrag mit TW-Nummer. Ordensleitung, Owner und Mace Windu stehen nicht im Register und haben keine TW-Nummer (wer zur Ordensleitung befördert wird, verliert seinen Eintrag; bei Herabstufung bekommt er einen neuen). Name und Rang folgen dem Konto (Stufe ändern = Rang ändert sich), Sperren setzt den Status auf „Suspendiert“, Konto löschen auf „Außer Dienst“ (der Eintrag und die Fortbildungshistorie bleiben). Owner und Mace Windu stehen nicht im Register.
+- Das Wachen-Register füllt sich automatisch aus dem Personal: Jedes Konto der Stufen 1–4 und Tempelwachen Leitung bekommt einen Eintrag mit TW-Nummer. Ratsmitglied, Owner und Mace Windu stehen nicht im Register und haben keine TW-Nummer (wer zum Ratsmitglied befördert wird, verliert seinen Eintrag; bei Herabstufung bekommt er einen neuen). Name und Rang folgen dem Konto (Stufe ändern = Rang ändert sich), Sperren setzt den Status auf „Suspendiert“, Konto löschen auf „Außer Dienst“ (der Eintrag und die Fortbildungshistorie bleiben). Owner und Mace Windu stehen nicht im Register.
 - Zusätzlich können Wachen ohne Konto von Hand eingetragen werden.
 - Fortbildungen lassen sich im Wachen-Eintrag („+ Fortbildung hinzufügen“) oder in der Fortbildung („+ Wache hinzufügen“) zuordnen und mit Datum als erledigt markieren. Die Tabellen zeigen „x/y erledigt“. Zuordnen und Abhaken dürfen ab Stufe 4 (Hohe Kammer).
 
 ## TW-Nummer und Kontonamen
 
 - Jede Wache hat eine **TW-Nummer** (z. B. `TW-0042`), eindeutig. Neue Einträge bekommen automatisch die nächste freie Nummer; ab Stufe 4 ist sie im Wachen-Register änderbar. Sie steht überall vorn (Wachen-Register, Fortbildungen, Personal).
-- Die **echten Kontonamen** (Benutzername und Anzeigename) sehen nur die Tempelwachen Leitung und der Owner. Hohe Kammer, Ordensleitung und Mace Windu sehen nur TW-Nummern. Für alle anderen ersetzt der Server den Namen in jeder Antwort durch die TW-Nummer, auch im Protokoll und in älteren Einträgen. Die eigene Anmeldung und das eigene Profil zeigen weiterhin den eigenen Namen.
+- Die **echten Kontonamen** (Benutzername und Anzeigename) sehen nur die Tempelwachen Leitung und der Owner. Hohe Kammer, Ratsmitglied und Mace Windu sehen nur TW-Nummern. Für alle anderen ersetzt der Server den Namen in jeder Antwort durch die TW-Nummer, auch im Protokoll und in älteren Einträgen. Die eigene Anmeldung und das eigene Profil zeigen weiterhin den eigenen Namen.
 - Die Grenze steht als `NAME_LEVELS` in `server.js`.
 
 ## Rechtestufen
@@ -88,12 +88,12 @@ Jedes Token ist signiert (HMAC-SHA256), nur für diese Seite, kurz gültig und n
 | 2 Tempelwache | Akten und Personen anlegen und bearbeiten |
 | 3 Erfahrene Tempelwache | wie Tempelwache, keine zusätzlichen Rechte |
 | 4 Hohe Kammer | + Wachen, Fortbildungen, Ankündigungen und Regelwerk verwalten, Einträge löschen, Personal und Protokoll (nur mit TW-Nummern, ohne Kontonamen) |
-| 5 Ordensleitung | kann alles, auch die Seiteneinstellungen (sieht keine Kontonamen, hat selbst keine TW-Nummer) |
-| 6 Tempelwachen Leitung | kann alles, steht über der Ordensleitung, sieht die echten Kontonamen |
+| 5 Ratsmitglied | kann alles, auch die Seiteneinstellungen (sieht keine Kontonamen, hat selbst keine TW-Nummer) |
+| 6 Tempelwachen Leitung | kann alles, steht über dem Ratsmitglied, sieht die echten Kontonamen |
 | Owner | über der Tempelwachen Leitung; nicht einstellbar, Konto nicht löschbar oder sperrbar |
 | Mace Windu | über dem Owner, nicht einstellbar, **unantastbar** (kann von niemandem geändert, gesperrt oder gelöscht werden) |
 
-Im Personal-Reiter lassen sich nur die Stufen 1–6 vergeben, und nur unterhalb der eigenen Stufe (die Tempelwachen Leitung kann also bis Ordensleitung ernennen, der Owner auch die Tempelwachen Leitung; die Ordensleitung kann bis Hohe Kammer ernennen). Das Wachen-Register führt die Stufen 1–4 und die Tempelwachen Leitung. Neue lokale Konten und vom Admin gesetzte Passwörter sind Startpasswörter: Die Person wählt beim ersten Login ein eigenes.
+Im Personal-Reiter lassen sich nur die Stufen 1–6 vergeben, und nur unterhalb der eigenen Stufe (die Tempelwachen Leitung kann also bis Ratsmitglied ernennen, der Owner auch die Tempelwachen Leitung; das Ratsmitglied kann bis Hohe Kammer ernennen). Das Wachen-Register führt die Stufen 1–4 und die Tempelwachen Leitung. Neue lokale Konten und vom Admin gesetzte Passwörter sind Startpasswörter: Die Person wählt beim ersten Login ein eigenes.
 
 Die Seite startet leer: außer Owner und Mace Windu gibt es keine vorgefertigten Konten oder Daten.
 
